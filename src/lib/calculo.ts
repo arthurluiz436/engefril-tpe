@@ -15,6 +15,17 @@ export interface Parametros {
   os_interna_limite: number       // O.S. < 1000 = interna
   /** dias atípicos cadastrados em Parâmetros (feriado, não trabalhado, dia normal, % próprio) */
   dias_especiais?: Map<string, DiaEspecial>
+  /** todas as vigências (crescente). A jornada muda com a data: ex. 44 h/semana até 15/12/2026 e 42 h a partir de 16/12/2026 */
+  vigencias?: { desde: string; p: Parametros }[]
+}
+
+/** Parâmetros que valem num dia (a vigência mais recente com início até o dia); sem vigências, os próprios. */
+export function parametrosDoDia(p: Parametros, dia: string): Parametros {
+  const v = p.vigencias
+  if (!v?.length) return p
+  let r: Parametros | null = null
+  for (const x of v) if (x.desde <= dia) r = x.p
+  return r ?? v[0].p
 }
 
 export const PARAMETROS_VER035: Parametros = {
@@ -97,25 +108,33 @@ function addDias(d: string, n: number): string {
   const x = new Date(Date.UTC(a, m - 1, dd + n))
   return x.toISOString().slice(0, 10)
 }
-/** Horas de trabalho de um dia útil médio (seg–qui 9 h, sex 8 h, sem almoço → 8,8 h). */
-export function horasPorDiaUtil(p: Parametros): number {
-  const almoco = (min(p.almoco_fim) - min(p.almoco_inicio)) / 60
-  return ((p.jornada_seg_qui_min / 60 - almoco) * 4 + (p.jornada_sex_min / 60 - almoco)) / 5
+/**
+ * Horas de trabalho de um dia útil médio, pela jornada vigente no dia informado (ou nos próprios parâmetros):
+ * 44 h/semana (seg–qui 9 h, sex 8 h) → 8,8 h; 42 h/semana (seg–qui 8,5 h, sex 8 h) → 8,4 h.
+ */
+export function horasPorDiaUtil(p: Parametros, dia?: string): number {
+  const q = dia ? parametrosDoDia(p, dia) : p
+  const almoco = (min(q.almoco_fim) - min(q.almoco_inicio)) / 60
+  return ((q.jornada_seg_qui_min / 60 - almoco) * 4 + (q.jornada_sex_min / 60 - almoco)) / 5
 }
-/** Horas disponíveis de UMA pessoa entre duas datas: dias úteis × 9 h (seg–qui) / 8 h (sex). */
+/** Horas de trabalho na semana (sem almoço) pela jornada vigente no dia. */
+export function horasPorSemana(p: Parametros, dia?: string): number {
+  return horasPorDiaUtil(p, dia) * 5
+}
+/** Horas disponíveis de UMA pessoa entre duas datas: dias úteis × horas da jornada vigente em CADA dia
+ *  (ex.: seg–qui 9 h / sex 8 h até 15/12/2026; seg–qui 8,5 h / sex 8 h a partir de 16/12/2026). */
 /** `ausente`: dias de férias/ausência da pessoa — nunca contam como capacidade (mesmo que o período cruze meses). */
 export function capacidade(ini: string, fim: string, p: Parametros, feriados: Set<string>, ausente?: Set<string>): number {
   if (fim < ini) return 0
-  const almoco = (min(p.almoco_fim) - min(p.almoco_inicio)) / 60
-  const hsq = p.jornada_seg_qui_min / 60 - almoco
-  const hsex = p.jornada_sex_min / 60 - almoco
   let total = 0
   for (let d = ini; d <= fim; d = addDias(d, 1)) {
     const w = isoDow(d)
     if (w >= 6) continue
-    if (p.descontar_feriados_capacidade && feriados.has(d)) continue
+    const q = parametrosDoDia(p, d)
+    if (q.descontar_feriados_capacidade && feriados.has(d)) continue
     if (ausente?.has(d)) continue
-    total += w === 5 ? hsex : hsq
+    const almoco = (min(q.almoco_fim) - min(q.almoco_inicio)) / 60
+    total += (w === 5 ? q.jornada_sex_min : q.jornada_seg_qui_min) / 60 - almoco
   }
   return total
 }

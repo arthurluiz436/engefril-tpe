@@ -76,7 +76,7 @@ export default function RegistrarAtividade() {
   const diaUtil = !!f.dia && tipoDia(f.dia, feriados, especiais) === 'DIA ÚTIL'
   const pedirJornada = flex.ativo && diaUtil
   const inicioDeclarado = pedirJornada ? (jornadaDoDia ?? (f.inicio_jornada || null)) : null
-  /** fim da jornada para um início, conforme o dia da semana (seg–qui 10 h, sexta 9 h, com almoço) */
+  /** fim da jornada para um início, conforme o dia da semana (duração com almoço da jornada vigente no dia: até 15/12/2026 seg–qui 10 h e sexta 9 h; a partir de 16/12/2026 seg–qui 9h30 e sexta 9 h) */
   const fimJornada = (ini: string) => {
     if (!f.dia) return ''
     const [a, m, d] = f.dia.split('-').map(Number); const dow = new Date(Date.UTC(a, m - 1, d)).getUTCDay()

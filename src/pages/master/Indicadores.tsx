@@ -5,6 +5,7 @@ import { feriasPorNome, paraParametros } from '../../lib/dados'
 import { corRecurso } from '../../lib/agenda'
 import { dataBR, h1, int, mesBR, osBR, pct, reais, reais0 } from '../../lib/formato'
 import { Cabecalho, Carregando } from '../../components/ui'
+import { useAuth } from '../../lib/auth'
 import { filtrarPeriodo, SeletorPeriodo, textoPeriodo, usePeriodo } from '../../components/Periodo'
 
 /** Cor da alocação: 0% vermelho → 50% âmbar → 100% verde (acima de 100% continua verde, com aviso). */
@@ -59,6 +60,7 @@ function Dim({ titulo, linhas, chave }: { titulo: string; linhas: any[]; chave: 
 }
 
 export default function Indicadores() {
+  const { veValores } = useAuth()
   const { base } = useBase()
   const [fPrincipal, setFPrincipal] = useState('')
   const [fGrupo, setFGrupo] = useState('')
@@ -124,20 +126,20 @@ export default function Indicadores() {
             <td className="num">{x.capacidade > 0 ? <Pct v={x.alocacao} aloc /> : '—'}</td><td className="num">{x.pct_he > 0.0001 ? <span className="ind-he">{pct(x.pct_he)}</span> : pct(x.pct_he)}</td><td className="num">{h1(x.media_dia)}</td><td className="num">{x.tpes_atendidos}</td><td className="num">{h1(x.horas_por_tpe)}</td></tr>)}</tbody></table></div></div>
       <div className="card"><h2>5. Carga mensal (horas e índice de alocação)</h2>
         <p className="muted small" style={{ marginTop: 0 }}>A cor de fundo segue a alocação do mês: vermelho claro = pouco ocupado, verde = capacidade cheia.</p>
-        <div className="rolagem"><table className="tabela ind-tabela"><thead><tr><th>Mês</th><th className="num">Capac./pessoa</th>{recursos.map((n) => <th key={n} className="num"><Proj nome={n} /></th>)}<th className="num">Equipe (h)</th><th className="num">Extras (h)</th><th className="num">Custo</th></tr></thead>
+        <div className="rolagem"><table className="tabela ind-tabela"><thead><tr><th>Mês</th><th className="num">Capac./pessoa</th>{recursos.map((n) => <th key={n} className="num"><Proj nome={n} /></th>)}<th className="num">Equipe (h)</th><th className="num">Extras (h)</th>{veValores && <th className="num">Custo</th>}</tr></thead>
           <tbody>{k.meses.map((m) => <tr key={m.mes}><td>{mesBR(m.mes)}</td><td className="num">{h1(m.capacidade)}</td>{recursos.map((n) => {
             const v = m.porRecurso[n]?.pct ?? 0, tem = (m.porRecurso[n]?.h ?? 0) > 0, fer = m.porRecurso[n]?.ferias ?? 0
             return <td key={n} className="num" style={tem ? { background: fundoAloc(v) } : undefined} title={fer ? `${fer} dia(s) útil(eis) de férias neste mês: capacidade de ${h1(m.porRecurso[n]?.cap)} h, já sem as férias` : undefined}>{h1(m.porRecurso[n]?.h)} <span className="small" style={{ color: tem ? corAloc(v) : 'var(--cinza-500)', fontWeight: tem ? 600 : 400 }}>({pct(v)})</span>{fer > 0 && <div className="ind-ferias">férias {fer} d · capac. {h1(m.porRecurso[n]?.cap)} h</div>}</td>
           })}
-            <td className="num">{h1(m.equipe)}</td><td className="num">{m.extras > 0.0001 ? <span className="ind-he">{h1(m.extras)}</span> : h1(m.extras)}</td><td className="num">{reais0(m.custo)}</td></tr>)}</tbody></table></div></div>
+            <td className="num">{h1(m.equipe)}</td><td className="num">{m.extras > 0.0001 ? <span className="ind-he">{h1(m.extras)}</span> : h1(m.extras)}</td>{veValores && <td className="num">{reais0(m.custo)}</td>}</tr>)}</tbody></table></div></div>
       <div className="card"><h2>6. Tempo gasto por O.S.</h2>
         <p className="muted small">Média por O.S.: {h1(k.tempo_medio_por_os)} h · mediana: {h1(k.mediana_por_os)} h</p>
-        <div className="rolagem" style={{ maxHeight: 460 }}><table className="tabela ind-tabela"><thead><tr><ordOS.Th k="os">O.S.</ordOS.Th><ordOS.Th k="cliente">Cliente</ordOS.Th><ordOS.Th k="nivel">Nível</ordOS.Th><ordOS.Th k="vendedor">Vendedor</ordOS.Th><ordOS.Th k="qtd_tpes" num>TPEs</ordOS.Th><ordOS.Th k="horas" num>Horas</ordOS.Th><ordOS.Th k="horas_extras" num>Extras</ordOS.Th><ordOS.Th k="primeiro">1º</ordOS.Th><ordOS.Th k="ultimo">Último</ordOS.Th><ordOS.Th k="pct_horas" num>% horas</ordOS.Th><ordOS.Th k="custo" num>Custo</ordOS.Th></tr></thead>
-          <tbody>{ordOS.ordenar(k.porOS, (x: any, c) => x[c]).map((o) => <tr key={o.os}><td>{osBR(o.os)}</td><td>{o.cliente}</td><td>{o.nivel}</td><td>{o.vendedor}</td><td className="num">{o.qtd_tpes}</td><td className="num">{h1(o.horas)}</td><td className="num">{o.horas_extras > 0.0001 ? <span className="ind-he">{h1(o.horas_extras)}</span> : h1(o.horas_extras)}</td><td>{dataBR(o.primeiro)}</td><td>{dataBR(o.ultimo)}</td><td className="num"><Pct v={o.pct_horas} /></td><td className="num">{reais0(o.custo)}</td></tr>)}</tbody></table></div></div>
+        <div className="rolagem" style={{ maxHeight: 460 }}><table className="tabela ind-tabela"><thead><tr><ordOS.Th k="os">O.S.</ordOS.Th><ordOS.Th k="cliente">Cliente</ordOS.Th><ordOS.Th k="nivel">Nível</ordOS.Th><ordOS.Th k="vendedor">Vendedor</ordOS.Th><ordOS.Th k="qtd_tpes" num>TPEs</ordOS.Th><ordOS.Th k="horas" num>Horas</ordOS.Th><ordOS.Th k="horas_extras" num>Extras</ordOS.Th><ordOS.Th k="primeiro">1º</ordOS.Th><ordOS.Th k="ultimo">Último</ordOS.Th><ordOS.Th k="pct_horas" num>% horas</ordOS.Th>{veValores && <ordOS.Th k="custo" num>Custo</ordOS.Th>}</tr></thead>
+          <tbody>{ordOS.ordenar(k.porOS, (x: any, c) => x[c]).map((o) => <tr key={o.os}><td>{osBR(o.os)}</td><td>{o.cliente}</td><td>{o.nivel}</td><td>{o.vendedor}</td><td className="num">{o.qtd_tpes}</td><td className="num">{h1(o.horas)}</td><td className="num">{o.horas_extras > 0.0001 ? <span className="ind-he">{h1(o.horas_extras)}</span> : h1(o.horas_extras)}</td><td>{dataBR(o.primeiro)}</td><td>{dataBR(o.ultimo)}</td><td className="num"><Pct v={o.pct_horas} /></td>{veValores && <td className="num">{reais0(o.custo)}</td>}</tr>)}</tbody></table></div></div>
       <Dim titulo="7. Por vendedor" linhas={k.porVendedor} chave="Vendedor" />
       <Dim titulo="8. Por nível do cliente" linhas={k.porNivel} chave="Nível" />
       <Dim titulo="9. Por classificação do projeto" linhas={k.porClassificacao} chave="Classificação" />
-      <div className="card"><h2>10. Custo de homem-hora</h2>
+      {veValores && <div className="card"><h2>10. Custo de homem-hora</h2>
         <table className="tabela"><tbody>{([
           ['Custo total de engenharia', reais(k.custos.total)], ['Custo em horas normais', reais(k.custos.normal)], ['Custo em horas extras', `${reais(k.custos.extra)} (${pct(k.custos.pct_extra)})`],
           ['H.E. em dia útil / sábado / domingo-feriado', `${reais(k.custos.he_dia_util)} / ${reais(k.custos.he_sabado)} / ${reais(k.custos.he_dom_feriado)}`],
@@ -149,7 +151,7 @@ export default function Indicadores() {
             <div style={{ width: `${k.custos.pct_extra * 100}%`, background: 'var(--ambar)' }} />
           </div>)}
         {k.custos.total > 0 && <div className="row small muted" style={{ gap: 14 }}><span><span className="g2-ponto" style={{ background: 'var(--azul)', display: 'inline-block', marginRight: 6 }} />Horas normais</span><span><span className="g2-ponto" style={{ background: 'var(--ambar)', display: 'inline-block', marginRight: 6 }} />Horas extras</span></div>}
-        <p className="muted small">{DEFINICOES.custo_total.numerador}. Consumo de horas ÷ estimativa não é percentual de conclusão física.</p></div>
+        <p className="muted small">{DEFINICOES.custo_total.numerador}. Consumo de horas ÷ estimativa não é percentual de conclusão física.</p></div>}
     </div>
   )
 }

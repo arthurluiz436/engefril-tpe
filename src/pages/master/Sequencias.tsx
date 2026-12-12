@@ -55,10 +55,12 @@ export default function Sequencias() {
   }, [plano])
   const planoDe = (id: number) => plano?.find((p) => p.id === id)
   // prazo definido de cada TPE (dias úteis do início ao prazo) e o prazo sugerido pela média de horas do grupo
-  const horasDia = useMemo(() => (base ? horasPorDiaUtil(paraParametros(base.parametros)) : 8.8), [base])
+  const pBase = useMemo(() => (base ? paraParametros(base.parametros) : null), [base])
+  // horas de um dia útil pela jornada vigente no início de cada TPE (8,8 h até 15/12/2026; 8,4 h a partir de 16/12/2026)
+  const horasDiaDe = (t: any) => (pBase ? horasPorDiaUtil(pBase, t?.data_inicio ? String(t.data_inicio).slice(0, 10) : hojeISO()) : 8.8)
   const naoUteis = useMemo(() => (base ? indisponiveis(base.feriados, base.ausencias, rec) : new Set<string>()), [base, rec])
   const ferias = useMemo(() => (base ? diasDeAusencia(base.ausencias, rec) : new Set<string>()), [base, rec])
-  const mediaDe = (t: any) => (base && t.principal && t.grupo ? prazoMedioGrupo(base.tpes, t.principal, t.grupo, horasDia) : null)
+  const mediaDe = (t: any) => (base && t.principal && t.grupo ? prazoMedioGrupo(base.tpes, t.principal, t.grupo, horasDiaDe(t)) : null)
   const qtdMudancas = plano ? plano.filter((p) => p.mudou).length : 0
   const atrasadasIni = plano ? plano.filter((p) => p.iniciada && (p.desvio ?? 0) > 0) : []
   const adiantadasIni = plano ? plano.filter((p) => p.iniciada && (p.desvio ?? 0) < 0) : []
@@ -134,7 +136,7 @@ export default function Sequencias() {
                       return (
                         <div className="prazos-seq small">
                           <span title="Duração planejada desta TPE (do início ao prazo, em dias úteis)">Prazo definido: <strong>{def != null ? `${def} ${def === 1 ? 'dia útil' : 'dias úteis'}` : 'sem datas'}</strong></span>
-                          <span title={m ? `Média de ${m.horas.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} h por TPE em ${m.n} TPE(s) ${m.base === 'grupo' ? 'do mesmo principal › grupo' : 'do mesmo principal'}, ÷ ${horasDia.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} h por dia útil` : 'Ainda não há horas apontadas neste grupo'}>
+                          <span title={m ? `Média de ${m.horas.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} h por TPE em ${m.n} TPE(s) ${m.base === 'grupo' ? 'do mesmo principal › grupo' : 'do mesmo principal'}, ÷ ${horasDiaDe(t).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} h por dia útil` : 'Ainda não há horas apontadas neste grupo'}>
                             Pela média{m?.base === 'principal' ? ' do principal' : ' do grupo'}: <strong>{m ? `${m.dias} ${m.dias === 1 ? 'dia útil' : 'dias úteis'}` : '—'}</strong>{m && <span className="muted"> ({m.horas.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} h · {m.n} TPE)</span>}
                           </span>
                           {dif != null && dif !== 0 && <span className={`badge ${dif > 0 ? 'azul' : 'ambar'}`} title={dif > 0 ? 'Prazo definido maior que a média' : 'Prazo definido menor que a média'}>{dif > 0 ? `+${dif}` : dif} d vs média</span>}

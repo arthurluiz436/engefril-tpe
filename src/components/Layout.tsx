@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { useAuth } from '../lib/auth'
+import { ehObservador, ROTULO_PAPEL, useAuth } from '../lib/auth'
 import { ambienteTeste } from '../lib/supabase'
 import { Icone } from './ui'
 import logoBranco from '../assets/logo-branco.png'
@@ -67,7 +67,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const [aberta, setAberta] = useState(false)
   const loc = useLocation()
   const master = perfil?.papel === 'master'
-  const observador = perfil?.papel === 'observador'
+  const observador = ehObservador(perfil?.papel)
   const link = (i: { to: string; n: string; t: string }) => (
     <NavLink key={i.to} to={i.to} end={i.to === '/' || i.to === '/master'} className={({ isActive }) => (isActive ? 'ativo' : '')} onClick={() => setAberta(false)}>
       <Icone n={i.n} /> {i.t}
@@ -88,7 +88,7 @@ export function Layout({ children }: { children: ReactNode }) {
         </nav>
         <div className="rodape">
           <div style={{ color: '#fff', fontWeight: 600 }}>{perfil?.nome || perfil?.email}</div>
-          <div style={{ color: '#9aa3ad', marginBottom: 10 }}>{master ? 'Supervisor' : observador ? 'Observador · somente consulta' : 'Projetista'}{perfil?.recurso_nome ? ` · ${perfil.recurso_nome}` : ''}</div>
+          <div style={{ color: '#9aa3ad', marginBottom: 10 }}>{master ? 'Supervisor' : observador ? `${ROTULO_PAPEL[perfil!.papel]} · somente consulta` : 'Projetista'}{perfil?.recurso_nome ? ` · ${perfil.recurso_nome}` : ''}</div>
           {ambienteTeste && <div className="selo-teste">Teste</div>}
           <button className="btn sec pequeno" onClick={sair}><Icone n="sair" /> Sair</button>
         </div>

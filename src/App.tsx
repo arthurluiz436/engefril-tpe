@@ -1,6 +1,6 @@
 import { lazy, Suspense, type ReactNode } from 'react'
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { AuthProvider, useAuth } from './lib/auth'
+import { AuthProvider, ehObservador, useAuth } from './lib/auth'
 import { BaseProvider } from './lib/base'
 import { configurado } from './lib/supabase'
 import { Layout } from './components/Layout'
@@ -39,9 +39,9 @@ function SoMaster({ children }: { children: ReactNode }) {
   const { perfil } = useAuth()
   const loc = useLocation()
   const sub = loc.pathname.replace(/^\/master\/?/, '').split('/')[0]
-  const pode = perfil?.papel === 'master' || (perfil?.papel === 'observador' && ROTAS_OBSERVADOR.includes(sub))
+  const pode = perfil?.papel === 'master' || (ehObservador(perfil?.papel) && ROTAS_OBSERVADOR.includes(sub))
   // link antigo ou sessão trocada (ex.: saiu como Supervisor e entrou como projetista): volta ao Início
-  if (!pode) return <Navigate to={perfil?.papel === 'observador' ? '/master' : '/'} replace />
+  if (!pode) return <Navigate to={ehObservador(perfil?.papel) ? '/master' : '/'} replace />
   return <BaseProvider>{children}</BaseProvider>
 }
 
@@ -51,8 +51,8 @@ function Rotas() {
   if (!sessao) return <Routes><Route path="/definir-senha" element={<DefinirSenha />} /><Route path="*" element={<Login />} /></Routes>
   if (!perfil) return <div style={{ padding: 24 }}><Aviso tipo="atencao">Seu login não tem perfil no sistema. Peça ao Supervisor para concluir seu cadastro.</Aviso></div>
   if (!perfil.ativo) return <div style={{ padding: 24 }}><Aviso tipo="erro">Seu acesso está desativado. Fale com o Supervisor.</Aviso></div>
-  const inicial = (perfil.papel === 'master' && !perfil.recurso_id) || perfil.papel === 'observador' ? <Navigate to="/master" replace /> : <Inicio />
-  const soProjetista = (el: ReactNode) => (perfil.papel === 'observador' ? <Navigate to="/master" replace /> : el)
+  const inicial = (perfil.papel === 'master' && !perfil.recurso_id) || ehObservador(perfil.papel) ? <Navigate to="/master" replace /> : <Inicio />
+  const soProjetista = (el: ReactNode) => (ehObservador(perfil.papel) ? <Navigate to="/master" replace /> : el)
   return (
     <Layout>
       <Suspense fallback={<Carregando />}>

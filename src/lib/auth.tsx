@@ -6,7 +6,7 @@ export interface Perfil {
   user_id: string
   nome: string
   email: string | null
-  papel: 'projetista' | 'master' | 'observador'
+  papel: 'projetista' | 'master' | 'observador' | 'observador_producao'
   recurso_id: number | null
   ativo: boolean
   recurso_nome?: string | null
@@ -16,13 +16,15 @@ interface Ctx {
   sessao: Session | null
   perfil: Perfil | null
   carregando: boolean
-  /** Observador: só consulta (botões de edição ficam ocultos; o banco também bloqueia) */
+  /** Observador (e Observador produção): só consulta (botões de edição ficam ocultos; o banco também bloqueia) */
   somenteLeitura: boolean
+  /** false para o Observador produção: custo H/H e custos calculados não aparecem (o banco também não os entrega) */
+  veValores: boolean
   recarregar: () => Promise<void>
   sair: () => Promise<void>
 }
 
-const AuthCtx = createContext<Ctx>({ sessao: null, perfil: null, carregando: true, somenteLeitura: false, recarregar: async () => {}, sair: async () => {} })
+const AuthCtx = createContext<Ctx>({ sessao: null, perfil: null, carregando: true, somenteLeitura: false, veValores: true, recarregar: async () => {}, sair: async () => {} })
 
 /**
  * Links de convite enviados pelo Supabase (painel ou inviteUserByEmail) trazem a sessão no fragmento
@@ -76,7 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthCtx.Provider value={{
-      sessao, perfil, carregando, somenteLeitura: perfil?.papel === 'observador',
+      sessao, perfil, carregando, somenteLeitura: ehObservador(perfil?.papel), veValores: perfil?.papel !== 'observador_producao',
       recarregar: () => carregarPerfil(sessao),
       sair: async () => { await supabase.auth.signOut(); setPerfil(null) },
     }}>
@@ -86,3 +88,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 }
 
 export const useAuth = () => useContext(AuthCtx)
+/** Observador ou Observador produção: perfis só de consulta, sem projetista vinculado. */
+export const ehObservador = (papel?: string | null) => papel === 'observador' || papel === 'observador_producao'
+export const ROTULO_PAPEL: Record<string, string> = { master: 'Supervisor', projetista: 'Projetista', observador: 'Observador', observador_producao: 'Observador produção' }

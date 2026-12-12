@@ -8,7 +8,7 @@ import { diasDeAusencia } from '../lib/agenda'
 /**
  * Indicadores do próprio projetista, com a mesma regra da tabela "Produtividade e capacidade da equipe"
  * dos Indicadores do Supervisor: capacidade = dias úteis do 1º ao último dia com apontamento no período
- * (9 h seg–qui, 8 h sex, sem feriados); alocação = horas ÷ capacidade; TPEs contam uma vez com as revisões.
+ * (jornada vigente em cada dia: 9 h seg–qui e 8 h sex até 15/12/2026; 8,5 h seg–qui e 8 h sex a partir de 16/12/2026); alocação = horas ÷ capacidade; TPEs contam uma vez com as revisões.
  */
 type Periodo = 'mes' | 'mes_anterior' | 'ano' | 'tudo'
 const PERIODOS: [Periodo, string][] = [['mes', 'Mês atual'], ['mes_anterior', 'Mês anterior'], ['ano', 'Este ano'], ['tudo', 'Desde o início']]
@@ -27,8 +27,9 @@ export default function MeuDesempenho({ recursoId }: { recursoId: number }) {
   const [aps, setAps] = useState<any[] | null>(null)
   const [base, setBase] = useState<{ p: any; feriados: Set<string>; ferias: Set<string> } | null>(null)
   useEffect(() => {
-    Promise.all([supabase.rpc('parametros_vigentes', { p_dia: hojeISO() }), supabase.from('feriados').select('*'), supabase.from('ausencias').select('*').eq('recurso_id', recursoId)])
-      .then(([p, f, a]) => setBase({ p: paraParametros(p.data), feriados: lerDiasEspeciais(f.data ?? []).feriados, ferias: diasDeAusencia((a.data ?? []) as any[], recursoId) }))
+    Promise.all([supabase.rpc('parametros_vigentes', { p_dia: hojeISO() }), supabase.from('feriados').select('*'), supabase.from('ausencias').select('*').eq('recurso_id', recursoId),
+      supabase.from('parametros').select('*').order('vigente_desde')])
+      .then(([p, f, a, v]) => setBase({ p: paraParametros({ ...(p.data as any), vigencias: v.data ?? [] }), feriados: lerDiasEspeciais(f.data ?? []).feriados, ferias: diasDeAusencia((a.data ?? []) as any[], recursoId) }))
   }, [])
   useEffect(() => {
     const [ini, fim] = intervalo(periodo)

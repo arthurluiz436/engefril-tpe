@@ -11,7 +11,7 @@ import { filtrarPeriodo, SeletorPeriodo, textoPeriodo, usePeriodo } from '../../
 
 export default function Painel() {
   const { base, erro, recarregar, carregando, atualizadoEm } = useBase()
-  const { somenteLeitura } = useAuth()
+  const { somenteLeitura, veValores } = useAuth()
   const navegar = useNavigate()
   const [periodo, setPeriodo] = usePeriodo(base)
   const recorte = useMemo(() => (base ? filtrarPeriodo(base, periodo) : null), [base, periodo])
@@ -43,7 +43,7 @@ export default function Painel() {
   const r = k.resumo
   return (
     <div className="stack">
-      <Cabecalho titulo={somenteLeitura ? "Painel do Observador" : "Painel do Supervisor"} texto={`Indicadores do período ${textoPeriodo(periodo)}${r.inicio ? ` (apontamentos de ${dataBR(r.inicio)} a ${dataBR(r.fim)})` : " · sem apontamentos no período"}. Pendências e cronograma mostram a situação atual.`}
+      <Cabecalho titulo={somenteLeitura ? (veValores ? "Painel do Observador" : "Painel do Observador produção") : "Painel do Supervisor"} texto={`Indicadores do período ${textoPeriodo(periodo)}${r.inicio ? ` (apontamentos de ${dataBR(r.inicio)} a ${dataBR(r.fim)})` : " · sem apontamentos no período"}. Pendências e cronograma mostram a situação atual.`}
         acoes={<><span className="small muted">Atualizado {atualizadoEm?.toLocaleTimeString('pt-BR')}</span><button className="btn sec" onClick={recarregar} disabled={carregando}>Atualizar</button></>} />
       <SeletorPeriodo periodo={periodo} aoMudar={setPeriodo} base={base} />
       <div className="grid4">
@@ -51,10 +51,10 @@ export default function Painel() {
         <Kpi rotulo="O.S. atendidas" valor={int(r.os_atendidas)} sub={`${r.os_clientes} de clientes · ${r.os_internas} internas`} titulo="O.S. distintas das TPEs do período" />
         <Kpi rotulo="Índice de reabertura" valor={pct(r.indice_reabertura)} sub={`${r.reaberturas} revisões em ${r.tpes} TPEs`} titulo="Revisões (.1, .2…) ÷ TPEs originais (.0)" />
         <Kpi rotulo="Horas apontadas" valor={h1(r.horas)} sub={`${pct(r.pct_he)} em hora extra`} titulo="Horas normais + extras apontadas no período" />
-        <Kpi rotulo="Custo de engenharia" valor={reais0(k.custos.total)} sub={`${pct(k.custos.pct_extra)} em H.E. · ${reais0(k.custos.por_hora)}/h`} titulo="Horas × custo H/H, com o adicional nas horas extras" />
+        {veValores && <Kpi rotulo="Custo de engenharia" valor={reais0(k.custos.total)} sub={`${pct(k.custos.pct_extra)} em H.E. · ${reais0(k.custos.por_hora)}/h`} titulo="Horas × custo H/H, com o adicional nas horas extras" />}
         <Kpi rotulo="Tempo médio por TPE" valor={hm(r.tempo_medio_tpe)} sub={`Prazo médio ${h1(r.prazo_medio)} dias corridos`} titulo="Horas por TPE (revisões somadas à original) e dias corridos do início à finalização" />
         <Kpi rotulo="Horas nos últimos 7 dias" valor={h1(pend.semana.reduce((s: number, a: any) => s + a.horas_totais, 0))} sub={`${pend.semana.length} apontamentos`} />
-        <Kpi rotulo="Custo médio por O.S." valor={reais0(k.custos.por_os)} sub="Inclui O.S. internas" titulo="Custo total ÷ O.S. atendidas" />
+        {veValores && <Kpi rotulo="Custo médio por O.S." valor={reais0(k.custos.por_os)} sub="Inclui O.S. internas" titulo="Custo total ÷ O.S. atendidas" />}
       </div>
       <div className="grid2">
         <div className="card">
@@ -91,7 +91,7 @@ export default function Painel() {
             <tr key={x.recurso}><td>{x.recurso}</td><td className="small">{dataBR(x.primeiro_dia)} a {dataBR(x.ultimo_dia)}</td><td className="num">{h1(x.horas)}</td><td className="num">{h1(x.capacidade)}</td>
               <td style={{ minWidth: 160 }}><div className="row" style={{ gap: 8 }}><div className="barra grow"><div style={{ width: `${Math.min(100, x.alocacao * 100)}%`, background: x.alocacao > 1 ? 'var(--vermelho)' : undefined }} /></div>{pct(x.alocacao)}</div></td>
               <td className="num">{pct(x.pct_he)}</td><td className="num">{x.tpes_atendidos}</td></tr>))}</tbody></table>
-        <p className="muted small">Índice de alocação = horas apontadas ÷ capacidade (dias úteis entre o 1º e o último apontamento × 9 h seg–qui / 8 h sex). Não mede conclusão de tarefas.</p>
+        <p className="muted small">Índice de alocação = horas apontadas ÷ capacidade (dias úteis entre o 1º e o último apontamento × horas da jornada vigente no dia: 9 h seg–qui / 8 h sex até 15/12/2026; 8,5 h seg–qui / 8 h sex a partir de 16/12/2026). Não mede conclusão de tarefas.</p>
       </div>
       <div className="card">
         <div className="row" style={{ justifyContent: 'space-between', marginBottom: 10 }}><h2 style={{ margin: 0 }}>Cronograma da equipe</h2>{!somenteLeitura && <Link to="/master/sequencias">Ajustar sequência</Link>}</div>

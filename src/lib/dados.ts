@@ -1,3 +1,4 @@
+import type { Parametros } from './calculo'
 import { diasDeAusencia } from './agenda'
 import type { Ausencia } from './agenda'
 import type { DiaEspecial } from './calculo'
@@ -29,13 +30,14 @@ export function situacaoPrazo(prazo: string | null, status: string, diasAlerta =
 }
 
 export async function carregarBaseMaster() {
-  const [aps, tpes, os, recursos, params, feriados, ausencias] = await Promise.all([
+  const [aps, tpes, os, recursos, params, feriados, vigencias, ausencias] = await Promise.all([
     buscarTudo<any>('v_apontamentos', '*'),
     buscarTudo<any>('v_tpes', '*'),
     buscarTudo<any>('ordens_servico', '*'),
     buscarTudo<any>('recursos', '*', (q) => q.order('id')),
     supabase.rpc('parametros_vigentes', { p_dia: hojeISO() }),
     buscarTudo<any>('feriados', '*'),
+    buscarTudo<any>('parametros', '*', (q) => q.order('vigente_desde')),
     // tabela da migração 0009; sem ela, segue sem férias
     buscarTudo<any>('ausencias', '*').catch(() => [] as any[]),
   ])
@@ -44,20 +46,33 @@ export async function carregarBaseMaster() {
     aps: aps.map((a) => ({ ...a, horas_normais: Number(a.horas_normais), horas_extras: Number(a.horas_extras), horas_totais: Number(a.horas_totais),
       custo_normal: num(a.custo_normal), custo_he: num(a.custo_he), custo_total: num(a.custo_total), custo_hh: num(a.custo_hh) })),
     tpes: tpes.map((t) => ({ ...t, horas_totais: Number(t.horas_totais), horas_extras: Number(t.horas_extras), horas_normais: Number(t.horas_normais), custo_total: num(t.custo_total) })),
-    os, recursos, parametros: params.data as any, ...lerDiasEspeciais(feriados), feriadosLista: feriados, ausencias: ausencias as Ausencia[],
+    os, recursos, parametros: { ...(params.data as any), vigencias } as any, ...lerDiasEspeciais(feriados), feriadosLista: feriados, ausencias: ausencias as Ausencia[],
   }
 }
 
-export function paraParametros(p: any) {
-  const minutos = (iv: string) => { const m = String(iv).match(/(\d+):(\d+)/); const h = String(iv).match(/(\d+)\s*hours?/)
-    return m ? Number(m[1]) * 60 + Number(m[2]) : h ? Number(h[1]) * 60 : 600 }
-  return {
-    inicio_antecipado: String(p?.inicio_antecipado ?? '07:00').slice(0, 5), jornada_seg_qui_min: minutos(p?.jornada_seg_qui ?? '10:00:00'),
-    jornada_sex_min: minutos(p?.jornada_sex ?? '09:00:00'), almoco_inicio: String(p?.almoco_inicio ?? '12:00').slice(0, 5),
-    almoco_fim: String(p?.almoco_fim ?? '13:00').slice(0, 5), adic_dia_util: Number(p?.adic_dia_util ?? 0.6), adic_sabado: Number(p?.adic_sabado ?? 0.75),
-    adic_dom_feriado: Number(p?.adic_dom_feriado ?? 1), descontar_feriados_capacidade: Boolean(p?.descontar_feriados_capacidade),
-    os_interna_limite: Number(p?.os_interna_limite ?? 1000),
-  }
+/** Intervalo do Postgres ('09:30:00', '9 hours 30 mins', '10 hours') em minutos. */
+export function minutosIntervalo(iv: unknown, padrao = 600): number {
+  const s = String(iv ?? '')
+  const m = s.match(/(\d+):(\d+)/)
+  if (m) return Number(m[1]) * 60 + Number(m[2])
+  const h = s.match(/(\d+)\s*hours?/), mi = s.match(/(\d+)\s*min/)
+  return h || mi ? Number(h?.[1] ?? 0) * 60 + Number(mi?.[1] ?? 0) : padrao
+}
+
+/** Parâmetros de cálculo. Se `p.vigencias` (linhas da tabela parametros) vier junto, a jornada passa a valer por data. */
+export function paraParametros(p: any): Parametros {
+  const um = (x: any): Parametros => ({
+    inicio_antecipado: String(x?.inicio_antecipado ?? '07:00').slice(0, 5), jornada_seg_qui_min: minutosIntervalo(x?.jornada_seg_qui, 600),
+    jornada_sex_min: minutosIntervalo(x?.jornada_sex, 540), almoco_inicio: String(x?.almoco_inicio ?? '12:00').slice(0, 5),
+    almoco_fim: String(x?.almoco_fim ?? '13:00').slice(0, 5), adic_dia_util: Number(x?.adic_dia_util ?? 0.6), adic_sabado: Number(x?.adic_sabado ?? 0.75),
+    adic_dom_feriado: Number(x?.adic_dom_feriado ?? 1), descontar_feriados_capacidade: Boolean(x?.descontar_feriados_capacidade),
+    os_interna_limite: Number(x?.os_interna_limite ?? 1000),
+  })
+  const r = um(p)
+  if (Array.isArray(p?.vigencias) && p.vigencias.length)
+    r.vigencias = [...p.vigencias].sort((a: any, b: any) => String(a.vigente_desde).localeCompare(String(b.vigente_desde)))
+      .map((v: any) => ({ desde: String(v.vigente_desde).slice(0, 10), p: um(v) }))
+  return r
 }
 
 /** TPE esperando a predecessora ser iniciada (o projetista ainda não pode apontar nela). */

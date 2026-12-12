@@ -22,7 +22,7 @@ type Filtro = 'abertas' | 'atrasadas' | 'aptas' | 'finalizadas' | 'todas'
 
 export default function OrdensServico() {
   const { base, recarregar } = useBase()
-  const { somenteLeitura } = useAuth()
+  const { somenteLeitura, veValores } = useAuth()
   const avisar = useAvisar()
   const { confirmar, elemento } = useConfirmar()
   const [busca, setBusca] = useState('')
@@ -183,7 +183,7 @@ export default function OrdensServico() {
           <span className="muted">Entregas:</span>
           <span className="badge verde">{resumoFin.prazo} no prazo</span><span className="badge azul">{resumoFin.antes} antes do prazo</span><span className="badge vermelho">{resumoFin.atrasada} atrasadas</span>
         </div>)}
-      <div className="rolagem"><table className="tabela"><thead><tr><Th k="os">O.S.</Th><Th k="cliente">Cliente · local</Th><Th k="nivel">Nível · classificação</Th><Th k="vendedor">Vendedor</Th><Th k="inicio" title="Data de início informada no cadastro da O.S.">Início</Th><Th k="prazo">Prazo final</Th><Th k="status">Status</Th><Th k="fin">Finalização</Th><Th k="tpes" num>TPEs (abertas)</Th><Th k="datas" title="Do primeiro ao último apontamento em TPEs da O.S. (ordena pelo último)">Datas apontadas</Th><Th k="horas" num>Horas</Th><Th k="custo" num>Custo</Th><th hidden={somenteLeitura}></th></tr></thead>
+      <div className="rolagem"><table className="tabela"><thead><tr><Th k="os">O.S.</Th><Th k="cliente">Cliente · local</Th><Th k="nivel">Nível · classificação</Th><Th k="vendedor">Vendedor</Th><Th k="inicio" title="Data de início informada no cadastro da O.S.">Início</Th><Th k="prazo">Prazo final</Th><Th k="status">Status</Th><Th k="fin">Finalização</Th><Th k="tpes" num>TPEs (abertas)</Th><Th k="datas" title="Do primeiro ao último apontamento em TPEs da O.S. (ordena pelo último)">Datas apontadas</Th><Th k="horas" num>Horas</Th>{veValores && <Th k="custo" num>Custo</Th>}<th hidden={somenteLeitura}></th></tr></thead>
         <tbody>{linhas.length === 0 && <tr><td colSpan={13} className="vazio">Nenhuma O.S. {({ abertas: 'em aberto', atrasadas: 'atrasada', aptas: 'pronta para finalizar', finalizadas: 'finalizada', todas: '' } as Record<string, string>)[filtro]} {busca ? 'para esta busca' : ''}.</td></tr>}
           {linhas.map((o: any) => {
             const p = parecerOS(o)
@@ -199,7 +199,7 @@ export default function OrdensServico() {
                 <td className="sem-quebra">{p ? <>{o.data_finalizacao ? dataBR(o.data_finalizacao) : '—'}<div><span className={`badge ${p.cor}`}>{p.rot}</span></div></> : <span className="muted">—</span>}</td>
                 <td className="num">{o.qtd_tpes} ({o.tpes_abertas})</td>
                 <td className="sem-quebra small">{ultimoAp.get(o.os) ? <>{dataBR(primeiroAp.get(o.os))} – {dataBR(ultimoAp.get(o.os))}<div className="muted">último {diasEntre(ultimoAp.get(o.os)!, hoje) === 0 ? 'hoje' : `há ${diasEntre(ultimoAp.get(o.os)!, hoje)} dia(s)`}</div></> : <span className="muted">—</span>}</td>
-                <td className="num">{h1(o.horas)}</td><td className="num">{reais0(o.custo)}</td>
+                <td className="num">{h1(o.horas)}</td>{veValores && <td className="num">{reais0(o.custo)}</td>}
                 <td className="nao-imprimir" hidden={somenteLeitura}><div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
                   <button className="btn sec pequeno" onClick={() => setEd({ ...o, data_inicio: o.data_inicio ?? '', prazo_final: o.prazo_final ?? '', data_finalizacao: o.data_finalizacao ?? '' })}>Editar</button>
                   {o.status !== 'FINALIZADA'

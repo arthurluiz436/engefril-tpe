@@ -158,7 +158,7 @@ function diagnosticar(a: Analise): { titulo: string; texto: string; tom: 'info' 
     out.push({ titulo: 'Participação dos projetistas', texto: pj.length === 1
       ? `Uma pessoa apontou todas as horas: ${pj[0].rotulo}.`
       : `${pj.length} projetistas apontaram horas; ${pj[0].rotulo} teve a maior participação (${p0(pj[0].pctHoras)} das horas). Participação mostra esforço aplicado, não produtividade.`, tom: 'info' })
-    if (R.extras > 0.0001) out.push({ titulo: 'Horas extras', texto: `${h(R.extras)} em hora extra (${p0(R.extras / R.horas)} das horas), que representam ${p0(a.custos.pctHe)} do custo de mão de obra.`, tom: R.extras / R.horas >= 0.15 ? 'atencao' : 'info' })
+    if (R.extras > 0.0001) out.push({ titulo: 'Horas extras', texto: `${h(R.extras)} em hora extra (${p0(R.extras / R.horas)} das horas)${a.custos.total > 0 ? `, que representam ${p0(a.custos.pctHe)} do custo de mão de obra` : ''}.`, tom: R.extras / R.horas >= 0.15 ? 'atencao' : 'info' })
   }
   // prazo
   const d = a.desvio

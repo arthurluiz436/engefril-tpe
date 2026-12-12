@@ -154,7 +154,9 @@ export default function Tpes() {
   const corResp = useMemo(() => new Map((base?.recursos ?? []).map((r: any, i: number) => [String(r.id), corRecurso(r, i)])), [base])
   const osSel: any = ed && base ? base.os.find((o: any) => String(o.os) === String(ed.os)) : null
   const prazoOS = osSel?.prazo_final ? String(osSel.prazo_final).slice(0, 10) : null
-  const horasDia = useMemo(() => (base ? horasPorDiaUtil(paraParametros(base.parametros)) : 8.8), [base])
+  const pBase = useMemo(() => (base ? paraParametros(base.parametros) : null), [base])
+  // horas de um dia útil pela jornada vigente no início da TPE (8,8 h até 15/12/2026; 8,4 h a partir de 16/12/2026)
+  const horasDia = pBase ? horasPorDiaUtil(pBase, ed?.data_inicio || hojeISO()) : 8.8
   const sugestao = ed && base && ed.principal && ed.grupo ? prazoMedioGrupo(base.tpes, ed.principal, ed.grupo, horasDia) : null
   const porId = useMemo(() => new Map((base?.tpes ?? []).map((t: any) => [t.id, t])), [base])
   const pred: any = ed?.predecessora_id ? porId.get(Number(ed.predecessora_id)) : null

@@ -7,6 +7,7 @@ import { dataBR, diasEntre, h1, hojeISO, osBR, pct, reais, reais0 } from '../../
 import { Cabecalho, Carregando, Icone, Vazio } from '../../components/ui'
 import { SeletorPeriodo, usePeriodo } from '../../components/Periodo'
 import { useOrdem } from '../../components/Ordenacao'
+import { useAuth } from '../../lib/auth'
 
 /**
  * Indicadores por Cliente/O.S.: escolha uma O.S. e veja o resumo gerencial calculado só com os dados
@@ -19,13 +20,14 @@ const SIT: Record<string, { rot: string; cls: string }> = {
 const iv = (x: Intervalo | null, sinal = false) => (x ? `${sinal && x.corridos > 0 ? '+' : ''}${x.corridos} d corridos · ${sinal && x.uteis > 0 ? '+' : ''}${x.uteis} d úteis` : '—')
 
 function Barras({ itens, campo = 'horas', cores, max = 10, fmt }: { itens: Fatia[]; campo?: 'horas' | 'custo'; cores?: (f: Fatia, i: number) => string; max?: number; fmt?: (f: Fatia) => ReactNode }) {
+  const { veValores } = useAuth()
   const lista = itens.filter((f) => f[campo] > 0.0001).slice(0, max)
   const topo = Math.max(...lista.map((f) => f[campo]), 0.0001)
   if (!lista.length) return <p className="muted small" style={{ margin: 0 }}>Sem apontamentos.</p>
   return (
     <div className="ios-barras">
       {lista.map((f, i) => (
-        <div key={f.chave} className="ios-barra" title={`${f.rotulo}: ${h1(f.horas)} h (${pct(f.pctHoras)}) · ${reais(f.custo)} (${pct(f.pctCusto)})`}>
+        <div key={f.chave} className="ios-barra" title={`${f.rotulo}: ${h1(f.horas)} h (${pct(f.pctHoras)})${veValores ? ` · ${reais(f.custo)} (${pct(f.pctCusto)})` : ''}`}>
           <span className="rot">{f.rotulo}</span>
           <span className="trilho"><span style={{ width: `${(f[campo] / topo) * 100}%`, background: cores ? cores(f, i) : 'var(--azul)' }} /></span>
           <span className="val">{fmt ? fmt(f) : campo === 'horas' ? <>{h1(f.horas)} h <span className="muted">· {pct(f.pctHoras)}</span></> : <>{reais0(f.custo)} <span className="muted">· {pct(f.pctCusto)}</span></>}</span>
@@ -226,6 +228,7 @@ function BuscaOS({ lista, valor, aoEscolher }: { lista: { o: any; h: number }[];
 
 function Painel({ a, o, corProj, hoje }: { a: ReturnType<typeof analisarOS>; o: any; corProj: Map<string, string>; hoje: string }) {
   const R = a.resumo, sit = SIT[a.situacao]
+  const { veValores } = useAuth()
   const oTpe = useOrdem({ k: 'horas', dir: -1 }), oProj = useOrdem({ k: 'horas', dir: -1 }), oCusto = useOrdem({ k: 'custo', dir: -1 }), oComp = useOrdem({ k: 'dif', dir: -1 })
   const principaisComHoras = a.porPrincipal.filter((p) => p.horas > 0)
   const valorFatia = (x: any, k: string) => (k === 'rotulo' || k === 'chave' || k === 'grupoCompleto' ? (k === 'grupoCompleto' ? `${x.principal} › ${x.grupo}` : x[k]) : x[k])
@@ -272,7 +275,7 @@ function Painel({ a, o, corProj, hoje }: { a: ReturnType<typeof analisarOS>; o: 
         <div className="ios-kpis">
           <Card rot="TPEs" val={R.qtdTpes} sub={`${R.abertas} em aberto${R.revisoes ? ` · ${R.revisoes} revisão(ões)` : ''}`} />
           <Card rot="Horas apontadas" val={`${h1(R.horas)} h`} sub={R.extras > 0.0001 ? <span className="ind-he">{h1(R.extras)} h extras ({pct(R.horas ? R.extras / R.horas : 0)})</span> : 'sem hora extra'} />
-          <Card rot="Custo de mão de obra" val={reais0(R.custo)} sub={`${reais(a.custos.porHora)} por hora`} />
+          {veValores && <Card rot="Custo de mão de obra" val={reais0(R.custo)} sub={`${reais(a.custos.porHora)} por hora`} />}
           <Card rot="Início → fim previsto" val={<span className="ios-datas">{dataBR(R.ini)} → {dataBR(R.prazoFinal)}</span>} sub={a.prazo.prazoTotal ? `prazo total: ${iv(a.prazo.prazoTotal)}` : 'datas incompletas no cadastro'} />
           <Card rot="1º → último apontamento" val={<span className="ios-datas">{dataBR(R.primeiroAp)} → {dataBR(R.ultimoAp)}</span>} sub={a.prazo.janela ? iv(a.prazo.janela) : 'sem apontamentos'} />
           <Card rot="Projetistas envolvidos" val={a.porProjetista.length} sub={a.porProjetista[0] ? <>maior participação: <span style={{ color: corProj.get(a.porProjetista[0].rotulo) ?? 'inherit', fontWeight: 600 }}><span className="g2-ponto" style={{ background: corProj.get(a.porProjetista[0].rotulo), display: 'inline-block', marginRight: 4, width: 7, height: 7 }} />{a.porProjetista[0].rotulo}</span></> : '—'} />
@@ -333,8 +336,8 @@ function Painel({ a, o, corProj, hoje }: { a: ReturnType<typeof analisarOS>; o: 
             {a.prazo.prazoTotal && R.ini && R.prazoFinal && <LinhaTempo a={a} hoje={hoje} />}
           </section>
 
-          {/* ---------------- 5. custos */}
-          <section className="card">
+          {/* ---------------- 5. custos (não aparece para o Observador produção) */}
+          {veValores && <section className="card">
             <h2>5. Análise de custos</h2>
             <p className="muted small">Custo de mão de obra de projetos pelos critérios já usados no sistema (custo H/H vigente de cada projetista, com o adicional de hora extra). Sem orçamentos ou metas.</p>
             <div className="ios-kpis">
@@ -361,7 +364,7 @@ function Painel({ a, o, corProj, hoje }: { a: ReturnType<typeof analisarOS>; o: 
                 })()}
                 <tr className="ios-total"><td colSpan={2}><strong>Total da O.S.</strong></td><td className="num"><strong>{h1(R.horas)}</strong></td><td className="num"><strong>{reais0(a.custos.total)}</strong></td><td className="num">100%</td><td className="num">{reais(a.custos.porHora)}</td></tr>
               </tbody></table></div>
-          </section>
+          </section>}
         </>
       )}
 

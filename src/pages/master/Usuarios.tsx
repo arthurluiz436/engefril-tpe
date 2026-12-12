@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase, mensagemErro } from '../../lib/supabase'
-import { useAuth } from '../../lib/auth'
+import { ehObservador, useAuth } from '../../lib/auth'
 import { useBase } from '../../lib/base'
 import { dataHoraBR } from '../../lib/formato'
 import { corRecurso } from '../../lib/agenda'
@@ -26,11 +26,11 @@ export default function Usuarios() {
     setEnviando(true)
     const email = convite.email.trim().toLowerCase()
     try {
-      const obs = convite.papel === 'observador'
+      const obs = ehObservador(convite.papel)
       const r = await admin('convidar', { email, nome: convite.nome.trim(), recurso_id: obs ? null : convite.recurso_id ? Number(convite.recurso_id) : null, papel: convite.papel })
       if (obs) {
         const id = r?.user_id ?? (await supabase.from('profiles').select('user_id').eq('email', email).maybeSingle()).data?.user_id
-        const { error } = await supabase.from('profiles').update({ papel: 'observador', recurso_id: null }).eq('user_id', id)
+        const { error } = await supabase.from('profiles').update({ papel: convite.papel, recurso_id: null }).eq('user_id', id)
         if (error) throw error
       }
       avisar('ok', 'Convite enviado por e-mail. O usuário definirá a própria senha pelo link.'); setConvite(null); carregar()
@@ -68,13 +68,13 @@ export default function Usuarios() {
     <div className="stack">
       {elemento}
       <Cabecalho titulo="Usuários" texto="Acesso só por convite. Cada conta é individual e vinculada a um projetista. Desativar bloqueia o login e o acesso aos dados imediatamente, sem apagar o histórico."
-        acoes={<><span className="small muted" style={{ maxWidth: 260 }}>Observador: só consulta (painel, indicadores, O.S., TPEs, cronograma e calendário).</span><button className="btn sec" onClick={novoRecurso}><Icone n="mais" /> Novo projetista</button><button className="btn" onClick={() => setConvite({ email: '', nome: '', recurso_id: '', papel: 'projetista' })}><Icone n="usuarios" /> Convidar usuário</button></>} />
+        acoes={<><span className="small muted" style={{ maxWidth: 260 }}>Observador: só consulta (painel, indicadores, O.S., TPEs). Observador produção: o mesmo, sem custos e valores dos projetistas.</span><button className="btn sec" onClick={novoRecurso}><Icone n="mais" /> Novo projetista</button><button className="btn" onClick={() => setConvite({ email: '', nome: '', recurso_id: '', papel: 'projetista' })}><Icone n="usuarios" /> Convidar usuário</button></>} />
       <div className="rolagem"><table className="tabela"><thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Projetista vinculado</th><th>Situação</th><th>Criado</th><th></th></tr></thead>
         <tbody>{perfis.map((p) => (
           <tr key={p.user_id}><td>{p.nome}</td><td>{p.email}</td>
-            <td><select value={p.papel} disabled={p.user_id === perfil?.user_id} onChange={(e) => alterar(p, e.target.value === 'observador' ? { papel: 'observador', recurso_id: null } : { papel: e.target.value }, `Mudar o perfil para ${({ master: 'SUPERVISOR', projetista: 'PROJETISTA', observador: 'OBSERVADOR (somente consulta)' } as Record<string, string>)[e.target.value]}`)} aria-label="Perfil">
-              <option value="projetista">Projetista</option><option value="master">Supervisor</option><option value="observador">Observador</option></select></td>
-            <td><select value={p.recurso_id ?? ''} disabled={p.papel === 'observador'} title={p.papel === 'observador' ? 'O Observador não aponta horas' : undefined} onChange={(e) => alterar(p, { recurso_id: e.target.value ? Number(e.target.value) : null }, 'Alterar o projetista vinculado')} aria-label="Projetista">
+            <td><select value={p.papel} disabled={p.user_id === perfil?.user_id} onChange={(e) => alterar(p, ehObservador(e.target.value) ? { papel: e.target.value, recurso_id: null } : { papel: e.target.value }, `Mudar o perfil para ${({ master: 'SUPERVISOR', projetista: 'PROJETISTA', observador: 'OBSERVADOR (somente consulta)', observador_producao: 'OBSERVADOR PRODUÇÃO (somente consulta, sem custos)' } as Record<string, string>)[e.target.value]}`)} aria-label="Perfil">
+              <option value="projetista">Projetista</option><option value="master">Supervisor</option><option value="observador">Observador</option><option value="observador_producao">Observador produção</option></select></td>
+            <td><select value={p.recurso_id ?? ''} disabled={ehObservador(p.papel)} title={ehObservador(p.papel) ? 'O Observador não aponta horas' : undefined} onChange={(e) => alterar(p, { recurso_id: e.target.value ? Number(e.target.value) : null }, 'Alterar o projetista vinculado')} aria-label="Projetista">
               <option value="">— nenhum —</option>{(base?.recursos ?? []).map((r: any) => <option key={r.id} value={r.id} disabled={vinculados.has(r.id) && p.recurso_id !== r.id}>{r.nome}</option>)}</select></td>
             <td>{p.ativo ? <span className="badge verde">ativo</span> : <span className="badge vermelho">desativado</span>}</td><td className="small">{dataHoraBR(p.criado_em)}</td>
             <td>{p.user_id !== perfil?.user_id && <button className="btn sec pequeno" onClick={() => alterar(p, { ativo: !p.ativo }, p.ativo ? 'Desativar o acesso' : 'Reativar o acesso')}>{p.ativo ? 'Desativar' : 'Reativar'}</button>}</td></tr>))}</tbody></table></div>
@@ -105,9 +105,9 @@ export default function Usuarios() {
         {convite && (<div className="stack">
           <Campo rotulo="E-mail corporativo"><input type="email" value={convite.email} onChange={(e) => setConvite({ ...convite, email: e.target.value })} /></Campo>
           <Campo rotulo="Nome"><input value={convite.nome} onChange={(e) => setConvite({ ...convite, nome: e.target.value })} /></Campo>
-          <Campo rotulo="Projetista vinculado" ajuda={convite.papel === 'observador' ? 'O Observador não aponta horas: fica sem projetista.' : 'Necessário para registrar apontamentos.'}><select value={convite.papel === 'observador' ? '' : convite.recurso_id} disabled={convite.papel === 'observador'} onChange={(e) => setConvite({ ...convite, recurso_id: e.target.value })}>
+          <Campo rotulo="Projetista vinculado" ajuda={ehObservador(convite.papel) ? 'O Observador não aponta horas: fica sem projetista.' : 'Necessário para registrar apontamentos.'}><select value={ehObservador(convite.papel) ? '' : convite.recurso_id} disabled={ehObservador(convite.papel)} onChange={(e) => setConvite({ ...convite, recurso_id: e.target.value })}>
             <option value="">— nenhum (somente Supervisor) —</option>{(base?.recursos ?? []).filter((r: any) => !vinculados.has(r.id)).map((r: any) => <option key={r.id} value={r.id}>{r.nome}</option>)}</select></Campo>
-          <Campo rotulo="Perfil"><select value={convite.papel} onChange={(e) => setConvite({ ...convite, papel: e.target.value })}><option value="projetista">Projetista</option><option value="master">Supervisor</option><option value="observador">Observador (somente consulta)</option></select></Campo>
+          <Campo rotulo="Perfil"><select value={convite.papel} onChange={(e) => setConvite({ ...convite, papel: e.target.value })}><option value="projetista">Projetista</option><option value="master">Supervisor</option><option value="observador">Observador (somente consulta)</option><option value="observador_producao">Observador produção (somente consulta, sem custos)</option></select></Campo>
           <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn sec" onClick={() => setConvite(null)}>Cancelar</button>
             <button className="btn" disabled={enviando || !/^\S+@\S+\.\S+$/.test(convite.email) || convite.nome.trim().length < 2} onClick={convidar}>{enviando ? 'Enviando…' : 'Enviar convite'}</button></div>
         </div>)}
