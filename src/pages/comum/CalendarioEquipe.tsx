@@ -3,8 +3,9 @@ import { useBase } from '../../lib/base'
 import { calendarioEquipe, carregarEquipe, faltaMigracao, prazosDasOS } from '../../lib/dados'
 import { mensagemErro } from '../../lib/supabase'
 import { hojeISO } from '../../lib/formato'
-import { Aviso, Cabecalho, Carregando } from '../../components/ui'
+import { Aviso, Cabecalho, Carregando, Icone } from '../../components/ui'
 import Calendario, { gradeDoMes } from '../../components/Calendario'
+import { imprimir, RelatorioMes } from '../../components/Relatorio'
 
 /** Calendário do Supervisor: usa a base já carregada (com a descrição de cada apontamento). */
 export function CalendarioSupervisor() {
@@ -17,9 +18,11 @@ export function CalendarioSupervisor() {
   }, [base, mes])
   if (!base) return <Carregando />
   return (
-    <div className="stack">
-      <Cabecalho titulo="Calendário" texto="Apontamentos da equipe em cada dia, na cor de cada projetista. Passe o mouse sobre um item para ver a TPE e o que foi feito; clique nos nomes para mostrar ou ocultar projetistas." />
-      <Calendario entradas={entradas} tpes={base.tpes} recursos={base.recursos} dias={base.feriadosLista ?? []} mes={mes} aoMudarMes={setMes} ausencias={base.ausencias} prazosOS={prazosDasOS(base.os)} />
+    <div className="stack pagina-paisagem">
+      <Cabecalho titulo="Calendário" texto="Apontamentos da equipe em cada dia, na cor de cada projetista. Passe o mouse sobre um item para ver a TPE e o que foi feito; clique nos nomes para mostrar ou ocultar projetistas."
+        acoes={<button className="btn sec" onClick={() => imprimir(`Engefril - Relatorio do mes ${mes}`)} title="Relatório do mês escolhido: indicadores, equipe, TPEs atendidas, execução do mês, O.S. trabalhadas e calendário"><Icone n="exportar" /> Imprimir relatório do mês</button>} />
+      <Calendario entradas={entradas} tpes={base.tpes} recursos={base.recursos} dias={base.feriadosLista ?? []} mes={mes} aoMudarMes={setMes} ausencias={base.ausencias} prazosOS={prazosDasOS(base.os)}
+        relatorio={<RelatorioMes base={base} mes={mes} />} />
     </div>
   )
 }

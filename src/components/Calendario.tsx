@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type RefObject, type ReactNode } from 'react'
 import { dataBR, hm, hojeISO, osBR, somaDias } from '../lib/formato'
 import { corRecurso, ROTULO_AUSENCIA, type Ausencia } from '../lib/agenda'
 import { Dialogo, Icone } from './ui'
@@ -26,6 +26,8 @@ interface Props {
   ausencias?: Ausencia[]
   /** prazo final de cada O.S. (número → data), marcado no dia */
   prazosOS?: Map<number, string>
+  /** bloco que só aparece na impressão, antes da execução do mês (relatório do mês do Supervisor) */
+  relatorio?: ReactNode
 }
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
@@ -45,7 +47,7 @@ export function gradeDoMes(mes: string): [string, string] {
 const moverMes = (mes: string, n: number) => { const [a, m] = mes.split('-').map(Number); return new Date(Date.UTC(a, m - 1 + n, 1)).toISOString().slice(0, 7) }
 const hora = (h: string) => { const [a, b] = h.slice(0, 5).split(':'); return b === '00' ? `${Number(a)}h` : `${Number(a)}h${b}` }
 
-export default function Calendario({ entradas, tpes, recursos, dias = [], mes, aoMudarMes, carregando, ausencias = [], prazosOS }: Props) {
+export default function Calendario({ entradas, tpes, recursos, dias = [], mes, aoMudarMes, carregando, ausencias = [], prazosOS, relatorio }: Props) {
   const hoje = hojeISO()
   const [ocultos, setOcultos] = useState<Set<string>>(new Set())
   const [aberto, setAberto] = useState<string | null>(null)
@@ -167,6 +169,9 @@ export default function Calendario({ entradas, tpes, recursos, dias = [], mes, a
         {carregando && <span className="spinner" aria-label="Carregando" />}
       </div>
       {filtroOS != null && <FaixaFiltroOS os={filtroOS} cliente={clienteOS.get(filtroOS)} limpar={() => setFiltroOS(null)} />}
+      {relatorio}
+      <div className="cal-bloco-grade">
+      <h2 className="so-impressao rel-h2">{relatorio ? '5. ' : ''}Calendário de apontamentos · {MESES[mM - 1]} de {aM}</h2>
       <div className="row cal-legenda" style={{ gap: 6 }}>
         {recursos.map((r: any, i: number) => {
           const id = String(r.id), off = ocultos.has(id)
@@ -197,9 +202,12 @@ export default function Calendario({ entradas, tpes, recursos, dias = [], mes, a
               {ausencias.filter((a) => !ocultos.has(String(a.recurso_id)) && String(a.inicio).slice(0, 10) <= d && String(a.fim).slice(0, 10) >= d && w !== 0 && w !== 6).map((a, k) => (
                 <div key={`a${k}`} className="cal-ferias" style={{ borderLeftColor: cor.get(String(a.recurso_id)) }} title={`${ROTULO_AUSENCIA[a.tipo ?? "FERIAS"] ?? "Férias"} de ${nome.get(String(a.recurso_id)) ?? ""}: ${dataBR(a.inicio)} a ${dataBR(a.fim)}`}>{ROTULO_AUSENCIA[a.tipo ?? "FERIAS"] ?? "Férias"} · {(nome.get(String(a.recurso_id)) ?? "").split(" ")[0]}</div>))}
               {lista.slice(0, lista.length > MAX_NO_DIA ? MAX_NO_DIA - 1 : MAX_NO_DIA).map(item)}
-              {lista.length > MAX_NO_DIA && <button type="button" className="cal-mais" onClick={() => setAberto(d)}>Mais {lista.length - (MAX_NO_DIA - 1)}</button>}
+              {/* na impressão saem todos os apontamentos do dia */}
+              {lista.length > MAX_NO_DIA && lista.slice(MAX_NO_DIA - 1).map((e) => <div key={`p${e.id}`} className="cal-item so-impressao"><span className="cal-ponto" style={{ background: cor.get(String(e.recurso_id)) ?? '#6b7079' }} /><span className="cal-hora">{hora(e.hora_inicio)}</span><span className="cal-tpe">{e.tpe_codigo}</span></div>)}
+              {lista.length > MAX_NO_DIA && <button type="button" className="cal-mais nao-imprimir" onClick={() => setAberto(d)}>Mais {lista.length - (MAX_NO_DIA - 1)}</button>}
             </div>)
         })}
+      </div>
       </div>
       {resumo && <ResumoDia d={resumo.d} pos={resumo} refEl={balaoRef} lista={porDia.get(resumo.d) ?? []} esp={diaEsp.get(resumo.d)}
         ferias={ausencias.filter((a) => String(a.inicio).slice(0, 10) <= resumo.d && String(a.fim).slice(0, 10) >= resumo.d)} prazos={prazosDia.get(resumo.d) ?? []}

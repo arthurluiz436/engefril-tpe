@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { dataBR, hm, hojeISO, osBR } from '../lib/formato'
+import { dataBR, diasEntre, hm, hojeISO, osBR, somaDias } from '../lib/formato'
 import { clarear, ROTULO_AUSENCIA, type Ausencia } from '../lib/agenda'
 import { Icone } from './ui'
 import { CartaoTpe, situacaoTpe, useDica } from './Dica'
@@ -22,6 +22,13 @@ interface Props {
   /** O.S. escolhida na lista: o gráfico mostra só os apontamentos dela */
   filtroOS?: number | null
   aoFiltrarOS?: (os: number | null) => void
+  /** Período livre (ex.: do início ao fim de uma O.S.) no lugar do mês: o gráfico se ajusta à largura. */
+  periodo?: { ini: string; fim: string }
+  titulo?: string
+  /** Esconde a lista de O.S. trabalhadas (ex.: quando o gráfico já é de uma só O.S.) */
+  semListaOS?: boolean
+  /** Marcos verticais (ex.: início e prazo final da O.S.) */
+  marcos?: { dia: string; rot: string; cor?: string }[]
 }
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
@@ -39,7 +46,7 @@ export function FaixaFiltroOS({ os, cliente, limpar }: { os: number; cliente?: s
     </div>)
 }
 
-export default function ExecucaoMes({ entradas, mes, tpes, recursos, cor, naoUteis, ausencias = [], aoMudarMes, filtroOS = null, aoFiltrarOS }: Props) {
+export default function ExecucaoMes({ entradas, mes, tpes, recursos, cor, naoUteis, ausencias = [], aoMudarMes, filtroOS = null, aoFiltrarOS, periodo, titulo, semListaOS, marcos = [] }: Props) {
   const dica = useDica()
   // a largura de cada dia acompanha o espaço disponível (sem rolagem quando cabe)
   const caixa = useRef<HTMLDivElement>(null)
@@ -51,29 +58,36 @@ export default function ExecucaoMes({ entradas, mes, tpes, recursos, cor, naoUte
     return () => ro.disconnect()
   }, [])
   const [ano, m] = mes.split('-').map(Number)
-  const nDias = new Date(Date.UTC(ano, m, 0)).getUTCDate()
-  const DX = Math.max(22, Math.min(46, (largura - ROT - 14) / nDias))
+  // dias numerados a partir de 1 desde o início do período (mês ou período livre)
+  const INI = periodo ? periodo.ini : `${mes}-01`
+  const FIM = periodo ? periodo.fim : `${mes}-${String(new Date(Date.UTC(ano, m, 0)).getUTCDate()).padStart(2, '0')}`
+  const nDias = diasEntre(INI, FIM) + 1
+  const DX = Math.max(periodo ? 6 : 22, Math.min(46, (largura - ROT - 14) / nDias))
+  const Q = Math.max(4, Math.min(TAM, DX - 4)) // quadradinho
   const hoje = hojeISO()
-  const diaIso = (d: number) => `${mes}-${String(d).padStart(2, '0')}`
-  const dow = (d: number) => new Date(Date.UTC(ano, m - 1, d)).getUTCDay()
+  const diaIso = (d: number) => somaDias(INI, d - 1)
+  const idx = (dia: string) => diasEntre(INI, String(dia).slice(0, 10)) + 1
+  const dow = (d: number) => new Date(`${diaIso(d)}T12:00:00Z`).getUTCDay()
+  const noPeriodo = (dia: string) => { const x = String(dia).slice(0, 10); return x >= INI && x <= FIM }
+  const quando = periodo ? 'no período' : 'no mês'
   const folga = (d: number) => dow(d) === 0 || dow(d) === 6 || naoUteis.has(diaIso(d))
   const porId = useMemo(() => new Map(tpes.map((t: any) => [t.id, t])), [tpes])
   const porCodigo = useMemo(() => new Map(tpes.map((t: any) => [t.codigo, t])), [tpes])
 
   const feriasMes = useMemo(() => {
-    const ini = `${mes}-01`, fim = `${mes}-${String(nDias).padStart(2, '0')}`
+    const ini = INI, fim = FIM
     const r = new Map<string, { a: number; b: number; tipo: string }[]>()
     for (const x of ausencias) {
       const a = String(x.inicio).slice(0, 10), b = String(x.fim).slice(0, 10)
       if (b < ini || a > fim) continue
       const id = String(x.recurso_id)
-      r.set(id, [...(r.get(id) ?? []), { a: a < ini ? 1 : Number(a.slice(8, 10)), b: b > fim ? nDias : Number(b.slice(8, 10)), tipo: x.tipo ?? 'FERIAS' }])
+      r.set(id, [...(r.get(id) ?? []), { a: a < ini ? 1 : idx(a), b: b > fim ? nDias : idx(b), tipo: x.tipo ?? 'FERIAS' }])
     }
     return r
-  }, [ausencias, mes, nDias])
+  }, [ausencias, INI, FIM, nDias]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const { faixas, altura, posicoes, osMes, total } = useMemo(() => {
-    const doMesTodas = entradas.filter((e) => String(e.dia).slice(0, 7) === mes)
+    const doMesTodas = entradas.filter((e) => noPeriodo(e.dia))
     const osDe = (e: EntradaCal) => { const t = porId.get(e.tpe_id) ?? porCodigo.get(e.tpe_codigo); return t?.os != null ? Number(t.os) : null }
     const doMes = filtroOS == null ? doMesTodas : doMesTodas.filter((e) => osDe(e) === filtroOS)
     const visiveis = new Set(recursos.map((r: any) => String(r.id)))
@@ -85,7 +99,7 @@ export default function ExecucaoMes({ entradas, mes, tpes, recursos, cor, naoUte
       const porTpe = new Map<string, Linha>()
       for (const e of doMes) {
         if (String(e.recurso_id) !== id) continue
-        const d = Number(String(e.dia).slice(8, 10))
+        const d = idx(e.dia)
         const t = porId.get(e.tpe_id) ?? porCodigo.get(e.tpe_codigo) ?? { codigo: e.tpe_codigo, grupo: e.grupo }
         const l: Linha = porTpe.get(e.tpe_codigo) ?? { cod: e.tpe_codigo, rec: id, nome: r.nome, dias: [], ini: d, fim: d, h: 0, he: 0, y: 0, t }
         const dd = l.dias.find((x) => x.dia === String(e.dia).slice(0, 10))
@@ -98,7 +112,7 @@ export default function ExecucaoMes({ entradas, mes, tpes, recursos, cor, naoUte
       for (const l of linhas) l.dias.sort((a, b) => a.dia.localeCompare(b.dia))
       const f = { id, nome: r.nome as string, cor: cor.get(id) ?? '#6b7079', y, linhas, fimY: 0 }
       y += H_PISTA
-      for (const l of linhas) { l.y = y; y += H_LIN; posicoes.set(l.cod, { xIni: X(l.ini) + (DX - TAM) / 2, xFim: X(l.fim) + (DX + TAM) / 2, y: l.y + H_LIN / 2, l }) }
+      for (const l of linhas) { l.y = y; y += H_LIN; posicoes.set(l.cod, { xIni: X(l.ini) + (DX - Q) / 2, xFim: X(l.fim) + (DX + Q) / 2, y: l.y + H_LIN / 2, l }) }
       y += 6; f.fimY = y
       return f
     })
@@ -116,12 +130,12 @@ export default function ExecucaoMes({ entradas, mes, tpes, recursos, cor, naoUte
     }
     const osMes = [...porOS.values()].sort((a, b) => b.h - a.h)
     return { faixas, altura: y + 4, posicoes, osMes, total: osMes.reduce((s, x) => s + x.h, 0) }
-  }, [entradas, mes, recursos, cor, porId, porCodigo, DX, filtroOS]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [entradas, INI, FIM, recursos, cor, porId, porCodigo, DX, filtroOS]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function X(d: number) { return ROT + (d - 1) * DX }
   const W = ROT + nDias * DX + 12
   const temFerias = faixas.some((f) => feriasMes.has(f.id))
-  const ddmm = (d: number) => `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}`
+  const ddmm = (d: number) => dataBR(diaIso(d)).slice(0, 5)
   const nomeDe = (id: string) => recursos.find((r: any) => String(r.id) === id)?.nome ?? '—'
   const temDados = faixas.some((f) => f.linhas.length) || temFerias
 
@@ -132,11 +146,11 @@ export default function ExecucaoMes({ entradas, mes, tpes, recursos, cor, naoUte
     return (
       <CartaoTpe t={{ ...l.t, codigo: l.cod }} cor={f.cor} projetista={f.nome} situacao={l.t?.status ? situacaoTpe(l.t) : null}
         numeros={[
-          { rot: 'Período no mês', val: `${String(l.ini).padStart(2, '0')}${l.fim !== l.ini ? `–${String(l.fim).padStart(2, '0')}` : ''}/${String(m).padStart(2, '0')}` },
+          { rot: `Período ${quando}`, val: `${ddmm(l.ini)}${l.fim !== l.ini ? ` – ${ddmm(l.fim)}` : ''}` },
           { rot: 'Dias com horas', val: `${l.dias.length} de ${corridos}` },
-          { rot: 'Horas no mês', val: hm(l.h), sub: l.he > 0.0001 ? <span className="ind-he">{hm(l.he)} extra</span> : undefined },
+          { rot: `Horas ${quando}`, val: hm(l.h), sub: l.he > 0.0001 ? <span className="ind-he">{hm(l.he)} extra</span> : undefined },
         ]}
-        extra={orig ? <div className="cd-reab">↳ Reabertura de {orig.cod} ({orig.nome.split(' ')[0]}, até {String(orig.fim).padStart(2, '0')}/{String(m).padStart(2, '0')})</div> : null}
+        extra={orig ? <div className="cd-reab">↳ Reabertura de {orig.cod} ({orig.nome.split(' ')[0]}, até {ddmm(orig.fim)})</div> : null}
         dias={l.dias.map((a) => ({ dia: a.dia, horas: a.h, extras: a.he, texto: a.txt.join('; '), ativo: a.dia === alvo }))} />)
   }
 
@@ -144,14 +158,14 @@ export default function ExecucaoMes({ entradas, mes, tpes, recursos, cor, naoUte
     <div className="execucao">
       {dica.elemento}
       <div className="ex-topo">
-        <h2 style={{ margin: 0 }}>Execução do mês</h2>
+        {titulo !== '' && <h2 style={{ margin: 0 }}>{titulo ?? 'Execução do mês'}</h2>}
         {aoMudarMes && (
           <div className="ex-mes" role="group" aria-label="Trocar de mês">
             <button type="button" className="btn fantasma pequeno" onClick={() => aoMudarMes(moverMes(mes, -1))} aria-label="Mês anterior"><span style={{ transform: 'rotate(-90deg)', display: 'inline-flex' }}><Icone n="cima" /></span></button>
             <strong>{MESES[m - 1]} de {ano}</strong>
             <button type="button" className="btn fantasma pequeno" onClick={() => aoMudarMes(moverMes(mes, 1))} aria-label="Próximo mês"><span style={{ transform: 'rotate(90deg)', display: 'inline-flex' }}><Icone n="cima" /></span></button>
           </div>)}
-        <span className="muted small" style={{ marginLeft: 'auto' }}>O que cada projetista realmente fez, pelos apontamentos (não é o cronograma planejado). Passe o mouse para ver os detalhes.</span>
+        <span className="muted small nao-imprimir" style={{ marginLeft: titulo === '' ? 0 : 'auto' }}>O que cada projetista realmente fez, pelos apontamentos (não é o cronograma planejado). Passe o mouse para ver os detalhes.</span>
       </div>
       <div className="legenda-exec small muted">
         <span><i className="q" />dia com horas (mais escuro = mais horas)</span>
@@ -166,9 +180,9 @@ export default function ExecucaoMes({ entradas, mes, tpes, recursos, cor, naoUte
       {filtroOS != null && aoFiltrarOS && <FaixaFiltroOS os={filtroOS} cliente={osMes.find((x) => x.os === filtroOS)?.cliente} limpar={() => aoFiltrarOS(null)} />}
       <div className="ex-layout">
       <div ref={caixa} className="ex-grafico">
-      {!temDados ? <p className="muted small">Nenhum apontamento neste mês para os projetistas visíveis.</p> : (
+      {!temDados ? <p className="muted small">Nenhum apontamento {periodo ? 'neste período' : 'neste mês'} para os projetistas visíveis.</p> : (
         <div className="ex-svg">
-          <svg width={W} height={altura} role="img" aria-label="Execução do mês por projetista">
+          <svg width={W} height={altura} viewBox={`0 0 ${W} ${altura}`} role="img" aria-label={`${titulo ?? 'Execução do mês'} por projetista`}>
             <defs>
               <pattern id="ex-folga" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="rgba(72,74,78,.04)" /><rect width="2.5" height="6" fill="rgba(72,74,78,.11)" /></pattern>
               {faixas.filter((f) => feriasMes.has(f.id)).map((f) => (
@@ -180,8 +194,14 @@ export default function ExecucaoMes({ entradas, mes, tpes, recursos, cor, naoUte
               <g key={d}>
                 {folga(d) && <rect x={X(d)} y={H_CAB} width={DX} height={altura - H_CAB} fill="url(#ex-folga)" />}
                 <line x1={X(d)} x2={X(d)} y1={H_CAB - 6} y2={altura} stroke="#f0f1f4" />
-                <text x={X(d) + DX / 2} y={17} textAnchor="middle" fontSize={10} fill="#8a9099">{SEM[dow(d)]}</text>
-                <text x={X(d) + DX / 2} y={34} textAnchor="middle" fontSize={12} fontWeight={diaIso(d) === hoje ? 700 : 500} fill={folga(d) ? '#8a9099' : '#24272b'}>{d}</text>
+                {DX >= 16 ? <>
+                  <text x={X(d) + DX / 2} y={17} textAnchor="middle" fontSize={10} fill="#8a9099">{periodo && (d === 1 || diaIso(d).endsWith('-01')) ? MESES[Number(diaIso(d).slice(5, 7)) - 1].slice(0, 3).toLowerCase() : SEM[dow(d)]}</text>
+                  <text x={X(d) + DX / 2} y={34} textAnchor="middle" fontSize={12} fontWeight={diaIso(d) === hoje ? 700 : 500} fill={folga(d) ? '#8a9099' : '#24272b'}>{Number(diaIso(d).slice(8, 10))}</text>
+                </> : <>
+                  {(d === 1 || diaIso(d).endsWith('-01')) && <text x={X(d) + 2} y={17} fontSize={11} fontWeight={700} fill="#24272b">{MESES[Number(diaIso(d).slice(5, 7)) - 1].slice(0, 3).toLowerCase()}/{diaIso(d).slice(2, 4)}</text>}
+                  {dow(d) === 1 && <text x={X(d) + 1} y={34} fontSize={9.5} fill="#8a9099">{Number(diaIso(d).slice(8, 10))}</text>}
+                </>}
+                {periodo && diaIso(d).endsWith('-01') && d > 1 && <line x1={X(d)} x2={X(d)} y1={0} y2={altura} stroke="#c9ced6" strokeWidth={1.2} />}
               </g>))}
             <line x1={0} x2={W} y1={H_CAB} y2={H_CAB} stroke="#dfe2e7" />
             <line x1={ROT} x2={ROT} y1={0} y2={altura} stroke="#dfe2e7" />
@@ -196,12 +216,12 @@ export default function ExecucaoMes({ entradas, mes, tpes, recursos, cor, naoUte
                 <rect x={0} y={f.y} width={4} height={f.fimY - f.y} fill={f.cor} />
                 <circle cx={18} cy={f.y + H_PISTA / 2} r={5} fill={f.cor} />
                 <text x={30} y={f.y + 20} fontSize={13} fontWeight={700} fill="#24272b">{f.nome}</text>
-                <text x={ROT + 8} y={f.y + 20} fontSize={11} fill="#6b7079">{f.linhas.length ? `${f.linhas.length} TPE(s) · ${hm(f.linhas.reduce((s, l) => s + l.h, 0))} no mês` : 'sem apontamentos no mês'}{feriasMes.has(f.id) ? ` · férias ${feriasMes.get(f.id)!.map((v) => v.a === v.b ? ddmm(v.a) : `${ddmm(v.a)}–${ddmm(v.b)}`).join(', ')}` : ''}</text>
+                <text x={ROT + 8} y={f.y + 20} fontSize={11} fill="#6b7079">{f.linhas.length ? `${f.linhas.length} TPE(s) · ${hm(f.linhas.reduce((s, l) => s + l.h, 0))} ${quando}` : `sem apontamentos ${quando}`}{feriasMes.has(f.id) ? ` · férias ${feriasMes.get(f.id)!.map((v) => v.a === v.b ? ddmm(v.a) : `${ddmm(v.a)}–${ddmm(v.b)}`).join(', ')}` : ''}</text>
                 {f.linhas.map((l) => {
                   const cy = l.y + H_LIN / 2
                   const sit = l.t?.status ? situacaoTpe(l.t) : null
                   const selo = sit && (l.t.status === 'FINALIZADA' ? (sit.cls === 'ok' ? '✓' : sit.cls === 'antes' ? `${sit.dias}d` : sit.cls === 'atraso' ? `+${sit.dias}d` : null) : sit.cls === 'atraso' ? '!' : null)
-                  const xs = X(l.fim) + (DX + TAM) / 2 + 6
+                  const xs = X(l.fim) + (DX + Q) / 2 + 6
                   return (
                     <g key={l.cod} className="ex-linha" onMouseMove={(e) => dica.mostrar(e, cartao(l, f, (e.target as SVGElement).getAttribute?.('data-dia') ?? undefined))} onMouseLeave={dica.esconder}>
                       <rect className="ex-fundo" x={4} y={l.y} width={W - 4} height={H_LIN} fill="transparent" />
@@ -211,11 +231,11 @@ export default function ExecucaoMes({ entradas, mes, tpes, recursos, cor, naoUte
                       <text x={ROT - 8} y={l.y + 17} textAnchor="end" fontSize={11} fontWeight={600} fill="#24272b">{hm(l.h)}</text>
                       <line x1={X(l.ini) + DX / 2} x2={X(l.fim) + DX / 2} y1={cy} y2={cy} stroke={f.cor} strokeWidth={2} strokeOpacity={0.45} />
                       {l.dias.map((a) => {
-                        const d = Number(a.dia.slice(8, 10))
+                        const d = idx(a.dia)
                         return (
                           <g key={a.dia}>
-                            <rect data-dia={a.dia} x={X(d) + (DX - TAM) / 2} y={cy - TAM / 2} width={TAM} height={TAM} rx={4} fill={f.cor} fillOpacity={0.45 + Math.min(1, a.h / 9) * 0.55} stroke="#fff" strokeWidth={1.5} />
-                            {a.he > 0.0001 && <circle cx={X(d) + (DX + TAM) / 2 - 2} cy={cy - TAM / 2 + 2} r={3} fill="#a15c07" stroke="#fff" strokeWidth={1} />}
+                            <rect data-dia={a.dia} x={X(d) + (DX - Q) / 2} y={cy - Q / 2} width={Q} height={Q} rx={Math.min(4, Q / 3)} fill={f.cor} fillOpacity={0.45 + Math.min(1, a.h / 9) * 0.55} stroke="#fff" strokeWidth={1.5} />
+                            {a.he > 0.0001 && <circle cx={X(d) + (DX + Q) / 2 - 2} cy={cy - Q / 2 + 2} r={Q >= 10 ? 3 : 2} fill="#a15c07" stroke="#fff" strokeWidth={1} />}
                           </g>)
                       })}
                       {selo && sit && <g><rect x={xs} y={cy - 8} width={selo.length * 6.4 + 10} height={16} rx={8} className={`ex-selo ${sit.cls}`} />
@@ -234,13 +254,18 @@ export default function ExecucaoMes({ entradas, mes, tpes, recursos, cor, naoUte
                   <text x={xv} y={ly + 4} textAnchor="middle" fontSize={9.5} fontWeight={700} fill="#b42318">reabertura .{mm[2]}</text>
                 </g>)
             })}
-            {hoje.slice(0, 7) === mes && <g pointerEvents="none"><rect x={X(Number(hoje.slice(8, 10))) + DX / 2 - 1} y={H_CAB} width={2.5} height={altura - H_CAB} fill="#f0b429" />
-              <text x={X(Number(hoje.slice(8, 10))) + DX / 2} y={H_CAB - 2} textAnchor="middle" fontSize={9} fontWeight={700} fill="#a15c07">hoje</text></g>}
+            {marcos.filter((k) => noPeriodo(k.dia)).map((k) => (
+              <g key={`mk${k.dia}${k.rot}`} pointerEvents="none">
+                <line x1={X(idx(k.dia)) + DX / 2} x2={X(idx(k.dia)) + DX / 2} y1={H_CAB} y2={altura} stroke={k.cor ?? '#10334f'} strokeWidth={1.5} strokeDasharray="5 3" />
+                <text x={X(idx(k.dia)) + DX / 2} y={H_CAB - 2} textAnchor="middle" fontSize={9} fontWeight={700} fill={k.cor ?? '#10334f'}>{k.rot}</text>
+              </g>))}
+            {noPeriodo(hoje) && <g pointerEvents="none"><rect x={X(idx(hoje)) + DX / 2 - 1} y={H_CAB} width={2.5} height={altura - H_CAB} fill="#f0b429" />
+              <text x={X(idx(hoje)) + DX / 2} y={H_CAB - 2} textAnchor="middle" fontSize={9} fontWeight={700} fill="#a15c07">hoje</text></g>}
           </svg>
         </div>)}
       </div>
 
-      {osMes.length > 0 && (
+      {osMes.length > 0 && !semListaOS && (
         <div className="ex-os">
           <div className="row" style={{ gap: 18, alignItems: 'baseline', marginTop: 6 }}>
             <h3 style={{ margin: 0 }}>O.S. trabalhadas no mês</h3>

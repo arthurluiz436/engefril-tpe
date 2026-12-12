@@ -622,3 +622,98 @@ body.g2-arrastando, body.g2-arrastando * { cursor: grabbing !important; user-sel
 .ex-os-barra span { height: 100%; }
 .ex-os-proj { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: .76rem; color: var(--cinza-600); }
 .ex-os-proj i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+
+/* ---- Gantt: tarefa adiantada (apontada antes do início planejado) */
+.g2-adiant { flex: none; font-size: .6rem; font-weight: 700; color: var(--verde); background: var(--verde-50); border: 1px solid #b6dcc6; border-radius: 99px; padding: 0 5px; white-space: nowrap; }
+.gantt-legenda .lg.adiantada { background: repeating-linear-gradient(-45deg, var(--verde) 0 3px, #7cc49b 3px 6px); border: 1px solid var(--verde); }
+
+/* =============================================================================
+   Relatórios impressos (Imprimir / PDF) — identidade visual Engefril
+   azul-marinho #10334F · azul #0069AE · cinzas #36424B #5D6B79 #CDD5DD #EDF1F4 · Montserrat
+   ============================================================================= */
+.so-impressao, .so-impressao-inline { display: none !important; }
+.cal-bloco-grade { display: contents; }
+.rel-cab { margin-bottom: 4px; break-inside: avoid; }
+.rel-faixa { display: flex; align-items: center; gap: 18px; background: #10334f; color: #fff; padding: 14px 20px; border-radius: 6px; border-bottom: 4px solid #0069ae; }
+.rel-faixa img { height: 38px; width: auto; flex: none; }
+.rel-titulos { border-left: 1px solid rgba(255, 255, 255, .25); padding-left: 18px; min-width: 0; }
+.rel-sistema { font-size: .66rem; letter-spacing: .16em; text-transform: uppercase; color: #9fc6e4; font-weight: 700; }
+.rel-faixa h1 { color: #fff; font-size: 1.55rem; font-weight: 800; margin: 2px 0 0; line-height: 1.15; }
+.rel-sub { color: #d6e4ef; font-size: .82rem; margin-top: 3px; }
+.rel-meta { display: flex; flex-wrap: wrap; gap: 4px 22px; padding: 8px 4px 2px; font-size: .74rem; color: #5d6b79; border-bottom: 1px solid #cdd5dd; }
+.rel-meta span { margin-right: 6px; text-transform: uppercase; letter-spacing: .06em; font-size: .64rem; font-weight: 700; }
+.rel-meta strong { color: #10334f; }
+.rel-nota { border-left: 3px solid #0069ae; background: #edf1f4; padding: 8px 12px; font-size: .76rem; color: #36424b; border-radius: 0 6px 6px 0; break-inside: avoid; }
+.rel-nota strong { color: #10334f; }
+.rel-h2 { font-size: 1.02rem; font-weight: 800; color: #10334f; border-left: 4px solid #0069ae; padding: 1px 0 1px 9px; margin: 4px 0 10px; break-after: avoid; }
+.rel-bloco { break-inside: auto; }
+.rel-destaques { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.rel-destaque { border: 1px solid #cdd5dd; border-top: 3px solid #0069ae; border-radius: 6px; padding: 8px 11px; background: #fff; break-inside: avoid; }
+.rel-destaque .rot { font-size: .6rem; text-transform: uppercase; letter-spacing: .08em; color: #5d6b79; font-weight: 700; }
+.rel-destaque .val { font-size: 1.35rem; font-weight: 800; color: #10334f; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.rel-destaque .sub { font-size: .68rem; color: #5d6b79; }
+.rel-destaque.ok { border-top-color: #1f9d55; } .rel-destaque.atencao { border-top-color: #c27c00; } .rel-destaque.alerta { border-top-color: #c0392b; }
+.rel-tabela td, .rel-tabela th { padding: 5px 8px; font-size: .76rem; }
+.rel-ponto { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.rel-obs { color: #5d6b79; font-size: .68rem; }
+.rel-aloc { display: inline-block; width: 44px; height: 6px; background: #edf1f4; border-radius: 99px; overflow: hidden; margin-right: 6px; vertical-align: middle; }
+.rel-aloc i { display: block; height: 100%; border-radius: 99px; }
+.rel-mes { display: grid; gap: 12px; }
+
+@page { size: A4; margin: 13mm 11mm 15mm 11mm;
+  @bottom-left { content: "Engefril · Gestão de Projetos — uso interno"; font: 500 7.5pt Montserrat, Arial, sans-serif; color: #5d6b79; }
+  @bottom-right { content: "Página " counter(page) " de " counter(pages); font: 700 7.5pt Montserrat, Arial, sans-serif; color: #10334f; }
+}
+@page paisagem { size: A4 landscape; margin: 10mm 10mm 13mm 10mm; }
+
+@media print {
+  * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  :root { font-size: 11.5px; background: #fff; }
+  html, body, .conteudo, .app { background: #fff !important; }
+  .so-impressao { display: block !important; }
+  .so-impressao-inline { display: inline !important; }
+  .cal-item.so-impressao { display: flex !important; }
+  .faixa-teste, .btn, .ex-mes, .chip-proj.off, .filtro-os .btn { display: none !important; }
+  /* o cabeçalho do relatório substitui o título da tela */
+  .stack:has(> .rel-cab) > .cabecalho, .stack:has(.rel-mes) > .cabecalho { display: none !important; }
+  .stack { gap: 12px; }
+  .pagina-paisagem { page: paisagem; }
+  /* cartões e seções: podem quebrar entre páginas (sem páginas em branco), títulos presos ao conteúdo */
+  .card { box-shadow: none !important; border: 1px solid #cdd5dd !important; border-radius: 6px; padding: 12px 14px; break-inside: auto; }
+  .card h2, section > h2 { color: #10334f; border-left: 4px solid #0069ae; padding-left: 9px; break-after: avoid; font-size: 1.05rem; }
+  h3 { color: #10334f; break-after: avoid; }
+  .card p.muted, .card .muted.small { color: #5d6b79; }
+  /* tabelas inteiras, sem rolagem, cabeçalho repetido em cada página */
+  .rolagem, .g2-rolagem, .ex-svg, .ex-grafico, [style*="max-height"] { max-height: none !important; overflow: visible !important; }
+  table { width: 100% !important; }
+  thead { display: table-header-group; }
+  tr, .ios-barra, .ios-diag-item, .kpi, .ios-kpis > *, .rel-destaque, .ex-os-linha { break-inside: avoid; }
+  .tabela th { background: #edf1f4 !important; color: #36424b !important; font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; }
+  .tabela td { border-bottom-color: #e3e8ee !important; }
+  .seta-ordem { display: none !important; }
+  .th-ordem { padding: 0 !important; color: inherit !important; font: inherit !important; background: none !important; border: 0 !important; text-transform: inherit; letter-spacing: inherit; }
+  a { color: inherit !important; text-decoration: none !important; }
+  .kpi { border-top-color: #0069ae !important; }
+  /* gráficos SVG ocupam a largura da página */
+  .ex-svg svg { width: 100% !important; height: auto !important; }
+  .ex-layout { display: block !important; }
+  .legenda-exec { font-size: .68rem; }
+  /* Indicadores por O.S.: entregas do período vão para o anexo, no fim */
+  .rel-anexo { order: 99; break-before: page; }
+  .ios-hero { break-inside: avoid; box-shadow: none !important; }
+  .ios-busca-linha, .periodo { display: none !important; }
+  /* Calendário: relatório do mês → execução → calendário (em página própria) */
+  .calendario { display: flex !important; flex-direction: column; gap: 12px; }
+  .calendario > .cal-topo, .calendario > .filtro-os { display: none !important; }
+  .calendario > .rel-mes { order: 1; }
+  .calendario > .execucao-card { order: 2; break-inside: auto; }
+  .cal-bloco-grade { display: block !important; order: 3; break-before: page; }
+  .cal-grade { border-color: #cdd5dd; border-radius: 6px; }
+  .cal-dia { min-height: 70px; padding: 2px 4px 4px; break-inside: avoid; }
+  .cal-item { font-size: .62rem; line-height: 1.35; }
+  .cal-num .n { font-size: .7rem; height: 18px; min-width: 18px; }
+  .cal-dia.hoje .cal-num .n { background: none !important; color: #10334f !important; }
+  .cal-legenda { margin-bottom: 6px; }
+  .chip-proj { font-size: .7rem; padding: 2px 8px; }
+}
+@media print { .rel-mes > * + * { margin-top: 12px; } .rel-bloco + .rel-bloco { margin-top: 14px; } }

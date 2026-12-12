@@ -6,6 +6,7 @@ import { corRecurso } from '../../lib/agenda'
 import { dataBR, h1, int, mesBR, osBR, pct, reais, reais0 } from '../../lib/formato'
 import { Cabecalho, Carregando } from '../../components/ui'
 import { useAuth } from '../../lib/auth'
+import { CabecalhoRelatorio, Destaques, imprimir, NotaLeitura } from '../../components/Relatorio'
 import { filtrarPeriodo, SeletorPeriodo, textoPeriodo, usePeriodo } from '../../components/Periodo'
 
 /** Cor da alocação: 0% vermelho → 50% âmbar → 100% verde (acima de 100% continua verde, com aviso). */
@@ -91,7 +92,26 @@ export default function Indicadores() {
   return (
     <div className="stack">
       <Cabecalho titulo="Indicadores" texto={`Produtividade, prazos e custos da engenharia. Período: ${textoPeriodo(periodo)}${r.inicio ? ` (apontamentos de ${dataBR(r.inicio)} a ${dataBR(r.fim)})` : " — sem apontamentos no período"}. Passe o mouse no nome para ver a definição.`}
-        acoes={<button className="btn sec" onClick={() => window.print()}>Imprimir / PDF</button>} />
+        acoes={<button className="btn sec" onClick={() => imprimir(`Engefril - Indicadores ${dataBR(periodo.ini).replace(/\//g, '-')} a ${dataBR(periodo.fim).replace(/\//g, '-')}`)}>Imprimir / PDF</button>} />
+      <CabecalhoRelatorio titulo="Relatório de indicadores da engenharia" subtitulo="Produtividade, capacidade da equipe, prazos e custos, calculados a partir dos apontamentos de horas e das TPEs."
+        detalhes={[['Período', textoPeriodo(periodo)], ['Apontamentos', r.inicio ? `${dataBR(r.inicio)} a ${dataBR(r.fim)}` : 'nenhum'], ...((fPrincipal || fGrupo || fProj) ? [['Filtro', [fPrincipal, fGrupo, fProj].filter(Boolean).join(' · ')] as [string, string]] : [])]} />
+      <NotaLeitura>Cada TPE conta uma vez (as revisões .1, .2… somam na original). <em>Alocação</em> = horas apontadas ÷ horas disponíveis da jornada, sem férias e feriados: 100% é a agenda cheia. <em>Índice de reabertura</em> = revisões ÷ TPEs originais. Valores em vermelho/âmbar pedem atenção.</NotaLeitura>
+      {(() => {
+        const cap = k.porRecurso.reduce((s: number, x: any) => s + x.capacidade, 0), hrs = k.porRecurso.reduce((s: number, x: any) => s + x.horas, 0)
+        const aloc = cap ? hrs / cap : 0
+        return <Destaques itens={[
+          { rot: 'Horas apontadas', val: `${h1(r.horas)} h`, sub: `${h1(r.horas_extras)} h extras (${pct(r.pct_he)})`, tom: r.pct_he >= 0.1 ? 'atencao' : '' },
+          { rot: 'Alocação da equipe', val: pct(aloc), sub: 'horas ÷ capacidade', tom: aloc >= 0.85 ? 'ok' : aloc < 0.6 ? 'atencao' : '' },
+          { rot: 'TPEs', val: int(r.tpes), sub: `${r.finalizados} finalizadas · ${r.abertos} em aberto` },
+          { rot: 'O.S. atendidas', val: int(r.os_atendidas), sub: `${r.os_clientes} de clientes · ${r.os_internas} internas` },
+          { rot: 'Tempo médio por TPE', val: `${h1(r.tempo_medio_tpe)} h`, sub: `prazo médio ${h1(r.prazo_medio)} dias corridos` },
+          { rot: 'Índice de reabertura', val: pct(r.indice_reabertura), sub: `${r.reaberturas} revisão(ões)`, tom: r.indice_reabertura >= 0.3 ? 'atencao' : '' },
+          ...(veValores ? [
+            { rot: 'Custo de engenharia', val: reais0(k.custos.total), sub: `${pct(k.custos.pct_extra)} em hora extra` },
+            { rot: 'Custo médio por hora', val: reais(k.custos.por_hora), sub: `${reais0(k.custos.por_os)} por O.S.` },
+          ] : []),
+        ]} />
+      })()}
       <SeletorPeriodo periodo={periodo} aoMudar={setPeriodo} base={base} />
       <div className="row nao-imprimir">
         <span className="small muted" style={{ fontWeight: 600 }}>Filtrar</span>

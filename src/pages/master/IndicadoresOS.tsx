@@ -3,11 +3,13 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useBase } from '../../lib/base'
 import { analisarOS, type Fatia, type Intervalo } from '../../lib/indicadoresOS'
 import { corRecurso, diasUteisEntre } from '../../lib/agenda'
-import { dataBR, diasEntre, h1, hojeISO, osBR, pct, reais, reais0 } from '../../lib/formato'
+import { dataBR, diasEntre, h1, hojeISO, osBR, pct, reais, reais0, somaDias } from '../../lib/formato'
 import { Cabecalho, Carregando, Icone, Vazio } from '../../components/ui'
 import { SeletorPeriodo, usePeriodo } from '../../components/Periodo'
 import { useOrdem } from '../../components/Ordenacao'
 import { useAuth } from '../../lib/auth'
+import ExecucaoMes from '../../components/ExecucaoMes'
+import { CabecalhoRelatorio, imprimir, NotaLeitura } from '../../components/Relatorio'
 
 /**
  * Indicadores por Cliente/O.S.: escolha uma O.S. e veja o resumo gerencial calculado só com os dados
@@ -89,8 +91,11 @@ export default function IndicadoresOS() {
       <EntregasPeriodo os={lista.map((x) => x.o)} periodo={periodo} feriados={base.feriados} hoje={hoje} aoEscolher={(n) => escolher(n, true)} />
       <div ref={resumoRef} className="ios-busca-linha nao-imprimir">
         <BuscaOS lista={lista} valor={osSel} aoEscolher={(n) => escolher(n)} />
-        <button className="btn sec" onClick={() => window.print()}><Icone n="exportar" /> Imprimir / PDF</button>
+        <button className="btn sec" onClick={() => imprimir(`Engefril - Relatorio da OS ${o ? osBR(o.os) : ''}`)}><Icone n="exportar" /> Imprimir / PDF</button>
       </div>
+      {a && o && <CabecalhoRelatorio titulo={`Relatório da O.S. ${osBR(o.os)}`} subtitulo={[o.nome, [o.cidade, o.uf].filter(Boolean).join('/')].filter(Boolean).join(' · ')}
+        detalhes={[['Situação', o.status === 'FINALIZADA' ? 'Finalizada' : 'Em andamento'], ['Prazo final', o.prazo_final ? dataBR(o.prazo_final) : '—'], ['Vendedor', o.vendedor || '—']]} />}
+      {a && o && <NotaLeitura>Resumo gerencial da O.S. calculado com os apontamentos e as TPEs já registrados. A <em>execução no tempo</em> mostra em que dias cada TPE foi trabalhada; os percentuais de horas medem esforço aplicado, não percentual de conclusão física. As entregas de outras O.S. no período ficam no anexo, no fim.</NotaLeitura>}
       {!a || !o ? <Vazio>Nenhuma O.S. cadastrada.</Vazio> : <Painel a={a} o={o} corProj={corProj} hoje={hoje} />}
     </div>
   )
@@ -120,9 +125,9 @@ function EntregasPeriodo({ os, periodo, feriados, hoje, aoEscolher }: { os: any[
   const indice = avaliadas ? d.noPrazo.length / avaliadas : null
   const cor = indice == null ? 'var(--cinza-500)' : `hsl(${Math.round(indice * 120)} 62% 40%)`
   return (
-    <section className="card ios-entregas">
+    <section className="card ios-entregas rel-anexo">
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <h2 style={{ margin: 0 }}>Entregas de O.S. no período</h2>
+        <h2 style={{ margin: 0 }}><span className="so-impressao-inline">Anexo · </span>Entregas de O.S. no período</h2>
         <span className="muted small">O.S. finalizadas de {dataBR(periodo.ini)} a {dataBR(periodo.fim)} (pela data de finalização)</span>
       </div>
       {d.total === 0 && !d.vencidas.length ? <p className="muted small">Nenhuma O.S. finalizada neste período.</p> : (
@@ -229,6 +234,22 @@ function BuscaOS({ lista, valor, aoEscolher }: { lista: { o: any; h: number }[];
 function Painel({ a, o, corProj, hoje }: { a: ReturnType<typeof analisarOS>; o: any; corProj: Map<string, string>; hoje: string }) {
   const R = a.resumo, sit = SIT[a.situacao]
   const { veValores } = useAuth()
+  const { base } = useBase()
+  // execução da O.S. no tempo: apontamentos da O.S., do início (ou 1º apontamento) ao prazo final (ou último apontamento)
+  const exec = useMemo(() => {
+    if (!base || !R.primeiroAp) return null
+    const entradas = base.aps.filter((x: any) => Number(x.os) === Number(o.os))
+    const ids = new Set(entradas.map((x: any) => String(x.recurso_id)))
+    const cor = new Map<string, string>(base.recursos.map((r: any, i: number) => [String(r.id), corRecurso(r, i)]))
+    const datas = [R.ini, R.primeiroAp, R.ultimoAp, R.prazoFinal, R.finalizada].filter(Boolean) as string[]
+    const ini = datas.reduce((m, x) => (x < m ? x : m)), fim = datas.reduce((m, x) => (x > m ? x : m))
+    const marcos = [
+      R.ini && { dia: R.ini, rot: 'início', cor: '#10334f' },
+      R.prazoFinal && { dia: R.prazoFinal, rot: 'prazo final', cor: '#b42318' },
+      R.finalizada && { dia: R.finalizada, rot: 'finalizada', cor: '#1e7d4a' },
+    ].filter(Boolean) as { dia: string; rot: string; cor: string }[]
+    return { entradas, recursos: base.recursos.filter((r: any) => ids.has(String(r.id))), cor, periodo: { ini: somaDias(ini, -1), fim: somaDias(fim, 1) }, marcos }
+  }, [base, o.os, R.ini, R.primeiroAp, R.ultimoAp, R.prazoFinal, R.finalizada])
   const oTpe = useOrdem({ k: 'horas', dir: -1 }), oProj = useOrdem({ k: 'horas', dir: -1 }), oCusto = useOrdem({ k: 'custo', dir: -1 }), oComp = useOrdem({ k: 'dif', dir: -1 })
   const principaisComHoras = a.porPrincipal.filter((p) => p.horas > 0)
   const valorFatia = (x: any, k: string) => (k === 'rotulo' || k === 'chave' || k === 'grupoCompleto' ? (k === 'grupoCompleto' ? `${x.principal} › ${x.grupo}` : x[k]) : x[k])
@@ -284,9 +305,18 @@ function Painel({ a, o, corProj, hoje }: { a: ReturnType<typeof analisarOS>; o: 
 
       {R.horas <= 0 ? <Vazio>Esta O.S. ainda não tem horas apontadas: distribuição de esforço, participação e custos aparecem quando houver apontamentos.</Vazio> : (
         <>
-          {/* ---------------- 2. distribuição de esforço */}
+          {/* ---------------- 2. execução no tempo */}
+          {exec && base && (
+            <section className="card execucao-card">
+              <h2>2. Execução da O.S. no tempo</h2>
+              <p className="muted small">Quando cada TPE desta O.S. foi trabalhada, dia a dia, pelos apontamentos: cada quadradinho é um dia com horas, na cor do projetista. Linhas tracejadas marcam o início, o prazo final e a finalização da O.S.</p>
+              <ExecucaoMes entradas={exec.entradas} mes={exec.periodo.ini.slice(0, 7)} periodo={exec.periodo} titulo="" semListaOS marcos={exec.marcos}
+                tpes={base.tpes} recursos={exec.recursos} cor={exec.cor} naoUteis={base.feriados} ausencias={base.ausencias.filter((x: any) => exec.recursos.some((r: any) => String(r.id) === String(x.recurso_id)))} />
+            </section>)}
+
+          {/* ---------------- 3. distribuição de esforço */}
           <section className="card">
-            <h2>2. Distribuição de esforço</h2>
+            <h2>3. Distribuição de esforço</h2>
             <p className="muted small">Hierarquia dos apontamentos: grupo → grupo › principal → tarefa (TPE, com as revisões somadas). Cada visão soma exatamente {h1(R.horas)} h.</p>
             <div className="ios-2col">
               <div><h3>Por grupo</h3><Rosca itens={a.porPrincipal} centro={`${h1(R.horas)} h`} sub="total da O.S." /></div>
@@ -308,7 +338,7 @@ function Painel({ a, o, corProj, hoje }: { a: ReturnType<typeof analisarOS>; o: 
 
           {/* ---------------- 3. participação */}
           <section className="card">
-            <h2>3. Participação dos projetistas</h2>
+            <h2>4. Participação dos projetistas</h2>
             <p className="muted small">Mostra quanto do esforço da O.S. cada pessoa aplicou. Não mede produtividade individual.</p>
             <div className="ios-2col">
               <div><h3>Horas por projetista</h3><Barras itens={a.porProjetista} cores={(f) => corProj.get(f.rotulo) ?? 'var(--azul)'} /></div>
@@ -324,7 +354,7 @@ function Painel({ a, o, corProj, hoje }: { a: ReturnType<typeof analisarOS>; o: 
 
           {/* ---------------- 4. prazo */}
           <section className="card">
-            <h2>4. Análise de prazo</h2>
+            <h2>5. Análise de prazo</h2>
             <p className="muted small">Comparação entre as datas da O.S. e as datas dos apontamentos. Ocupação do calendário não é percentual de conclusão.</p>
             <div className="ios-kpis">
               <Card rot="Prazo total (início → fim previsto)" val={a.prazo.prazoTotal ? `${a.prazo.prazoTotal.corridos} d` : '—'} sub={a.prazo.prazoTotal ? `${a.prazo.prazoTotal.uteis} dias úteis` : 'informe início e prazo final na O.S.'} />
@@ -338,7 +368,7 @@ function Painel({ a, o, corProj, hoje }: { a: ReturnType<typeof analisarOS>; o: 
 
           {/* ---------------- 5. custos (não aparece para o Observador produção) */}
           {veValores && <section className="card">
-            <h2>5. Análise de custos</h2>
+            <h2>6. Análise de custos</h2>
             <p className="muted small">Custo de mão de obra de projetos pelos critérios já usados no sistema (custo H/H vigente de cada projetista, com o adicional de hora extra). Sem orçamentos ou metas.</p>
             <div className="ios-kpis">
               <Card rot="Custo total" val={reais0(a.custos.total)} sub={`${h1(R.horas)} h apontadas`} />
@@ -370,7 +400,7 @@ function Painel({ a, o, corProj, hoje }: { a: ReturnType<typeof analisarOS>; o: 
 
       {/* ---------------- 6. diagnóstico */}
       <section className="card">
-        <h2>6. Diagnóstico gerencial</h2>
+        <h2>{veValores ? 7 : 6}. Diagnóstico gerencial</h2>
         <p className="muted small">Gerado a partir dos indicadores desta página. Cada ponto cita o número que o sustenta.</p>
         <div className="ios-diag">
           {a.diagnostico.map((x, i) => (
@@ -417,15 +447,25 @@ function LinhaTempo({ a, hoje }: { a: ReturnType<typeof analisarOS>; hoje: strin
   const tot = Math.max(1, (Date.parse(t1) - Date.parse(t0)) / 86400000)
   const x = (d: string) => `${((Date.parse(d) - Date.parse(t0)) / 86400000 / tot) * 100}%`
   const larg = (d0: string, d1: string) => `${Math.max(0.6, ((Date.parse(d1) - Date.parse(d0)) / 86400000 / tot) * 100)}%`
+  const pos = (d: string) => (Date.parse(d) - Date.parse(t0)) / 86400000 / tot
+  // marcos em linhas diferentes quando ficariam encostados
+  const marcos: { d: string; rot: string; cls: string; titulo: string; linha: number }[] = []
+  const add = (d: string | null | undefined, rot: string, cls: string, titulo: string) => {
+    if (!d) return
+    const linha = marcos.filter((m) => Math.abs(pos(m.d) - pos(d)) < 0.18).length
+    marcos.push({ d, rot, cls, titulo, linha })
+  }
+  add(R.prazoFinal, `prazo ${dataBR(R.prazoFinal)}`, 'm-prazo', `Prazo final ${dataBR(R.prazoFinal)}`)
+  add(R.finalizada, `finalizada ${dataBR(R.finalizada)}`, 'm-fim', `Finalizada em ${dataBR(R.finalizada)}`)
+  if (hoje >= t0 && hoje <= t1 && !R.finalizada) add(hoje, 'hoje', 'm-hoje', 'Hoje')
   return (
     <div className="ios-tempo" role="img" aria-label="Linha do tempo da O.S.">
       <div className="faixa"><span className="rotulo">Prazo da O.S.</span><div className="trilho"><i className="prazo" style={{ left: x(R.ini!), width: larg(R.ini!, R.prazoFinal!) }} /></div></div>
       {R.primeiroAp && R.ultimoAp && <div className="faixa"><span className="rotulo">Apontamentos</span><div className="trilho"><i className="aps" style={{ left: x(R.primeiroAp), width: larg(R.primeiroAp, R.ultimoAp) }} /></div></div>}
       {a.previsao && a.situacao !== 'FINALIZADA' && <div className="faixa"><span className="rotulo">Previsão (TPEs)</span><div className="trilho"><i className={`prev ${a.parecer === 'ATRASO' ? 'tarde' : ''}`} style={{ left: x(R.ultimoAp ?? R.ini!), width: larg(R.ultimoAp ?? R.ini!, a.previsao) }} /></div></div>}
-      <div className="marcos">
-        <span style={{ left: x(R.prazoFinal!) }} className="m-prazo" title={`Prazo final ${dataBR(R.prazoFinal)}`}>prazo {dataBR(R.prazoFinal)}</span>
-        {hoje >= t0 && hoje <= t1 && <span style={{ left: x(hoje) }} className="m-hoje">hoje</span>}
-        {R.finalizada && <span style={{ left: x(R.finalizada) }} className="m-fim" title={`Finalizada em ${dataBR(R.finalizada)}`}>finalizada</span>}
+      <div className="marcos" style={{ height: 22 * (Math.max(0, ...marcos.map((m) => m.linha)) + 1) }}>
+        {marcos.map((m, i) => (
+          <span key={m.cls} style={{ left: x(m.d), top: m.linha * 22, transform: `translateX(${pos(m.d) > 0.85 ? '-100%' : pos(m.d) < 0.15 ? '0' : '-50%'})` }} className={m.cls} title={m.titulo}>{m.rot}{void i}</span>))}
       </div>
       <div className="row small muted" style={{ justifyContent: 'space-between' }}><span>{dataBR(t0)}</span><span>{dataBR(t1)}</span></div>
     </div>)

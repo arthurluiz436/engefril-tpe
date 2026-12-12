@@ -62,7 +62,7 @@ export default function MinhasTarefas() {
             )
           })}
       </div>
-      <p className="muted small">O status da tarefa é atualizado pelo Supervisor. Registrar horas não marca a tarefa como concluída.</p>
+      <p className="muted small">Ao registrar horas numa tarefa, ela passa para Em andamento e a que estava em andamento fica Pausada (uma por vez). Registrar horas não marca a tarefa como concluída: isso é com o Supervisor.</p>
     </div>
   )
 }

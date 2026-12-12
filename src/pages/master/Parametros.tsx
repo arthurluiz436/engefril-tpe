@@ -53,35 +53,11 @@ export default function Parametros() {
         <button key={k} role="tab" aria-selected={aba === k} className={`btn ${aba === k ? '' : 'sec'}`} onClick={() => setAba(k)}>{t}</button>)}</div>
 
       {aba === 'projetistas' && (
-        <div className="card">
-          {semFlex && <Aviso tipo="atencao">A opção de <strong>horário flexível</strong> precisa da migração <code>20261122000006_jornada_flexivel.sql</code> aplicada no Supabase (SQL Editor). Até lá, a coluna fica desativada.</Aviso>}
-          <table className="tabela"><thead><tr><th>Projetista</th><th>Início padrão da jornada</th><th title="O projetista informa, a cada dia, se começou a jornada em um dos horários permitidos">Horário flexível</th><th>Custo H/H vigente</th><th>Histórico de custos</th><th>Ativo</th><th></th></tr></thead>
-          <tbody>{recursos.map((r) => (
-            <tr key={r.id}><td>{r.nome}</td>
-              <td><input type="time" defaultValue={String(r.inicio_padrao).slice(0, 5)} style={{ maxWidth: 120 }} onBlur={(e) => e.target.value !== String(r.inicio_padrao).slice(0, 5) && exec(supabase.from('recursos').update({ inicio_padrao: e.target.value }).eq('id', r.id), 'Início padrão atualizado.')} aria-label="Início padrão" /></td>
-              <td style={{ minWidth: 210 }}>
-                <label className="row small" style={{ gap: 6, fontWeight: 600 }}>
-                  <input type="checkbox" style={{ width: 16, minHeight: 0 }} disabled={semFlex} checked={!!r.jornada_flexivel}
-                    onChange={(e) => exec(supabase.from('recursos').update({ jornada_flexivel: e.target.checked }).eq('id', r.id), e.target.checked ? `${r.nome} passa a informar a jornada de cada dia.` : 'Horário flexível desativado.')} aria-label={`Horário flexível de ${r.nome}`} />
-                  {r.jornada_flexivel ? 'Ativo' : 'Não'}
-                </label>
-                {r.jornada_flexivel && (
-                  <input className="small" style={{ marginTop: 6, maxWidth: 180, minHeight: 32, padding: '4px 8px' }} defaultValue={(r.inicios_flexiveis ?? []).map((x: string) => String(x).slice(0, 5)).join(', ')}
-                    aria-label="Horários de início permitidos" title="Horários em que a jornada pode começar, separados por vírgula"
-                    onBlur={(e) => {
-                      const hs = [...new Set(e.target.value.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean).map((x) => (/^\d{1,2}$/.test(x) ? `${x.padStart(2, '0')}:00` : x)))].sort()
-                      if (!hs.length || hs.some((x) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(x) || x < '05:00' || x > '12:00')) return avisar('erro', 'Use horários entre 05:00 e 12:00, separados por vírgula (ex.: 07:00, 08:00).')
-                      if (hs.join(',') !== (r.inicios_flexiveis ?? []).map((x: string) => String(x).slice(0, 5)).join(',')) exec(supabase.from('recursos').update({ inicios_flexiveis: hs }).eq('id', r.id), 'Horários de início atualizados.')
-                    }} />)}
-              </td>
-              <td>{custoAtual(r.id) ? reais(custoAtual(r.id).valor) : <span className="badge vermelho">sem custo</span>}</td>
-              <td className="small">{custos.filter((c) => c.recurso_id === r.id).map((c) => `${reais(c.valor)} desde ${c.vigente_desde === '2000-01-01' ? 'o início' : dataBR(c.vigente_desde)}`).join(' · ')}</td>
-              <td><input type="checkbox" style={{ width: 16, minHeight: 0 }} checked={r.ativo} onChange={(e) => exec(supabase.from('recursos').update({ ativo: e.target.checked }).eq('id', r.id), 'Situação atualizada.')} aria-label="Ativo" /></td>
-              <td><button className="btn sec pequeno" onClick={() => novoCusto(r)}>Novo custo</button></td></tr>))}</tbody></table>
-          <p className="muted small">Início padrão: hora em que a jornada começa (07:00 para a maioria; 08:00 para quem trabalha 08–18). Se houver lançamento no dia começando até o “início antecipado”, a jornada começa nele.</p>
-          <p className="muted small"><strong>Horário flexível:</strong> para quem em alguns dias trabalha 07–17 e em outros 08–18. Com a opção ativa, ao registrar atividade o projetista marca em que horário começou a jornada daquele dia, e a hora extra é calculada a partir dele (seg–qui: jornada de {String(atual?.jornada_seg_qui ?? '10:00').slice(0, 5)} h; sexta: {String(atual?.jornada_sex ?? '09:00').slice(0, 5)} h, com almoço).</p></div>
+        <>
+          <NovaJornada recursos={recursos} custos={custos} params={params} exec={exec} confirmar={confirmar} avisar={avisar} semFlex={semFlex} novoCusto={novoCusto} />
+          <Jornada44 recursos={recursos} custos={custos} params={params} />
+        </>
       )}
-      {aba === 'projetistas' && <NovaJornada recursos={recursos} custos={custos} params={params} exec={exec} confirmar={confirmar} avisar={avisar} />}
 
       {aba === 'jornada' && atual && (
         <div className="card stack">
@@ -288,60 +264,111 @@ function Ferias({ recursos, base, exec, confirmar }: {
   )
 }
 
-// ---------------------------------------------------------------- jornada de 42 h (16/12/2026)
+// ---------------------------------------------------------------- jornadas de 42 h (a partir de 16/12/2026) e 44 h (até 15/12/2026)
 /** Data em que a jornada passa de 44 h para 42 h semanais. */
 const NOVA_JORNADA_DESDE = '2026-12-16'
+const ULTIMO_DIA_44H = '2026-12-15'
 const somaHora = (hhmm: string, min: number) => { const [h, m] = hhmm.split(':').map(Number); const t = h * 60 + m + min; return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}` }
+const iniciosDe = (r: any): string[] => (r.jornada_flexivel && (r.inicios_flexiveis ?? []).length ? (r.inicios_flexiveis as string[]).map((x) => String(x).slice(0, 5)) : [String(r.inicio_padrao ?? '07:00').slice(0, 5)])
+const historico = (custos: any[], rid: number) => custos.filter((c) => c.recurso_id === rid).map((c) => `${reais(c.valor)} desde ${c.vigente_desde === '2000-01-01' ? 'o início' : dataBR(c.vigente_desde)}`).join(' · ')
+/** Duração da jornada (com almoço) e almoço, em minutos, numa linha de parametros. */
+const jornadaDe = (p: any, padraoSQ: number, padraoSex: number) => ({
+  sq: p ? minutosIntervalo(p.jornada_seg_qui, padraoSQ) : padraoSQ, sex: p ? minutosIntervalo(p.jornada_sex, padraoSex) : padraoSex,
+  almoco: minutosIntervalo(p?.almoco_fim ?? '13:00') - minutosIntervalo(p?.almoco_inicio ?? '12:00'),
+})
 
-function NovaJornada({ recursos, custos, params, exec, confirmar, avisar }: { recursos: any[]; custos: any[]; params: any[]; exec: (p: PromiseLike<{ error: any }>, ok: string) => Promise<void>; confirmar: any; avisar: any }) {
+/** Jornada atual (42 h): é aqui que se editam início padrão, horário flexível, situação e custos. */
+function NovaJornada({ recursos, custos, params, exec, confirmar, avisar, semFlex, novoCusto }: { recursos: any[]; custos: any[]; params: any[]; exec: (p: PromiseLike<{ error: any }>, ok: string) => Promise<void>; confirmar: any; avisar: any; semFlex: boolean; novoCusto: (r: any) => void }) {
   const D = NOVA_JORNADA_DESDE
   const vig = params.find((p) => p.vigente_desde === D)
   const anterior = params.find((p) => p.vigente_desde < D)
-  const segQui = vig ? minutosIntervalo(vig.jornada_seg_qui, 570) : 570, sex = vig ? minutosIntervalo(vig.jornada_sex, 540) : 540
-  const almoco = (() => { const a = String(vig?.almoco_inicio ?? anterior?.almoco_inicio ?? '12:00'), b = String(vig?.almoco_fim ?? anterior?.almoco_fim ?? '13:00'); return minutosIntervalo(b) - minutosIntervalo(a) })()
-  const semana = ((segQui - almoco) * 4 + (sex - almoco)) / 60
+  const j = jornadaDe(vig, 570, 540)
+  const semana = ((j.sq - j.almoco) * 4 + (j.sex - j.almoco)) / 60
   const custoAntes = (rid: number) => custos.filter((c) => c.recurso_id === rid && c.vigente_desde < D)[0]
   const custoNovo = (rid: number) => custos.find((c) => c.recurso_id === rid && c.vigente_desde === D)
-  const horario = (ini: string) => `seg–qui ${ini}–${somaHora(ini, segQui)} · sex ${ini}–${somaHora(ini, sex)}`
+  const horario = (ini: string) => `seg–qui ${ini}–${somaHora(ini, j.sq)} · sex ${ini}–${somaHora(ini, j.sex)}`
   async function criarVigencia() {
     if (!anterior) return avisar('erro', 'Não há parâmetros anteriores para copiar.')
-    if (!(await confirmar('Jornada de 42 h', <>Gravar a jornada a partir de <strong>{dataBR(D)}</strong>: seg–qui 9h30 e sexta 9 h (com 1 h de almoço) = 42 h por semana? Os apontamentos até {dataBR('2026-12-15')} continuam com a jornada de 44 h.</>))) return
+    if (!(await confirmar('Jornada de 42 h', <>Gravar a jornada a partir de <strong>{dataBR(D)}</strong>: seg–qui 9h30 e sexta 9 h (com 1 h de almoço) = 42 h por semana? Os apontamentos até {dataBR(ULTIMO_DIA_44H)} continuam com a jornada de 44 h.</>))) return
     const { id, criado_em, ...r } = anterior; void id; void criado_em
     await exec(supabase.from('parametros').insert({ ...r, vigente_desde: D, jornada_seg_qui: '09:30', jornada_sex: '09:00' }), 'Jornada de 42 h gravada a partir de 16/12/2026.')
   }
+  const textoValor = (c: any) => (c ? String(c.valor).replace('.', ',') : '')
   async function gravar(r: any, texto: string, campo: HTMLInputElement) {
     const atual = custoNovo(r.id)
-    if (!texto.trim()) { campo.value = atual ? String(atual.valor).replace('.', ',') : ''; return }
+    if (!texto.trim()) { campo.value = textoValor(atual); return }
     const valor = Number(texto.replace(/\./g, '').replace(',', '.'))
-    if (!(valor > 0)) { avisar('erro', 'Valor inválido.'); campo.value = atual ? String(atual.valor).replace('.', ',') : ''; return }
+    if (!(valor > 0)) { avisar('erro', 'Valor inválido.'); campo.value = textoValor(atual); return }
     if (atual && Number(atual.valor) === valor) return
-    if (!(await confirmar('Novo custo H/H', <>Registrar <strong>{reais(valor)}</strong>/h para {r.nome} a partir de {dataBR(D)}? Os custos até {dataBR('2026-12-15')} não mudam.</>))) { campo.value = atual ? String(atual.valor).replace('.', ',') : ''; return }
+    if (!(await confirmar('Novo custo H/H', <>Registrar <strong>{reais(valor)}</strong>/h para {r.nome} a partir de {dataBR(D)}? Os custos até {dataBR(ULTIMO_DIA_44H)} não mudam.</>))) { campo.value = textoValor(atual); return }
     await exec(supabase.from('custos_hh').upsert({ recurso_id: r.id, valor, vigente_desde: D }, { onConflict: 'recurso_id,vigente_desde' }), `Custo de ${r.nome} a partir de ${dataBR(D)} registrado.`)
   }
-  const ativos = recursos.filter((r) => r.ativo)
-  const faltam = ativos.filter((r) => !custoNovo(r.id)).length
+  const faltam = recursos.filter((r) => r.ativo && !custoNovo(r.id)).length
   return (
     <div className="card stack">
       <div className="row" style={{ justifyContent: 'space-between' }}>
-        <h2 style={{ margin: 0 }}>Nova jornada de 42 h semanais · a partir de {dataBR(D)}</h2>
+        <h2 style={{ margin: 0 }}>Jornada de 42 h semanais · a partir de {dataBR(D)}</h2>
         {vig ? <span className="badge verde">jornada gravada · {semana.toLocaleString('pt-BR')} h/semana</span> : <button className="btn" onClick={criarVigencia}>Gravar jornada de 42 h a partir de {dataBR(D)}</button>}
       </div>
       {!vig && <Aviso tipo="atencao">A jornada de 42 h ainda não está gravada nos parâmetros. Até gravar, os apontamentos a partir de {dataBR(D)} seguem a jornada de 44 h (seg–qui 10 h, sexta 9 h, com almoço).</Aviso>}
-      <p className="muted small" style={{ margin: 0 }}>Seg–qui 07:00–16:30 e sexta 07:00–16:00 (quem começa às 08:00: seg–qui 08:00–17:30 e sexta 08:00–17:00), com 1 h de almoço: 8,5 h × 4 + 8 h = <strong>42 h</strong> (8,4 h por dia útil). Até {dataBR('2026-12-15')} vale a jornada de 44 h e os custos já cadastrados: nada do histórico é alterado.</p>
-      <table className="tabela"><thead><tr><th>Projetista</th><th>Horário a partir de {dataBR(D)}</th><th className="num">Custo H/H até {dataBR('2026-12-15')}</th><th className="num">Custo H/H a partir de {dataBR(D)}</th><th className="num">Variação</th><th>Histórico de custos</th></tr></thead>
-        <tbody>{ativos.map((r) => {
+      {semFlex && <Aviso tipo="atencao">A opção de <strong>horário flexível</strong> precisa da migração <code>20261122000006_jornada_flexivel.sql</code> aplicada no Supabase (SQL Editor). Até lá, a coluna fica desativada.</Aviso>}
+      <p className="muted small" style={{ margin: 0 }}>Seg–qui 07:00–16:30 e sexta 07:00–16:00 (quem começa às 08:00: seg–qui 08:00–17:30 e sexta 08:00–17:00), com 1 h de almoço: 8,5 h × 4 + 8 h = <strong>42 h</strong> (8,4 h por dia útil). As alterações de início, horário flexível, situação e custo são feitas aqui.</p>
+      <div className="rolagem"><table className="tabela"><thead><tr><th>Projetista</th><th>Início padrão</th><th title="O projetista informa, a cada dia, se começou a jornada em um dos horários permitidos">Horário flexível</th><th>Horário a partir de {dataBR(D)}</th><th className="num">Custo H/H até {dataBR(ULTIMO_DIA_44H)}</th><th className="num">Custo H/H a partir de {dataBR(D)}</th><th className="num">Variação</th><th>Histórico de custos</th><th>Ativo</th><th></th></tr></thead>
+        <tbody>{recursos.map((r) => {
           const ant = custoAntes(r.id), nv = custoNovo(r.id)
-          const inis: string[] = r.jornada_flexivel ? (r.inicios_flexiveis ?? []).map((x: string) => String(x).slice(0, 5)) : [String(r.inicio_padrao ?? '07:00').slice(0, 5)]
           return (
-            <tr key={r.id}><td>{r.nome}{r.jornada_flexivel && <div className="muted small">horário flexível</div>}</td>
-              <td className="small">{inis.map((i) => <div key={i}>{horario(i)}</div>)}</td>
+            <tr key={r.id} style={r.ativo ? undefined : { opacity: 0.6 }}><td><strong>{r.nome}</strong></td>
+              <td><input type="time" defaultValue={String(r.inicio_padrao).slice(0, 5)} style={{ maxWidth: 120 }} onBlur={(e) => e.target.value !== String(r.inicio_padrao).slice(0, 5) && exec(supabase.from('recursos').update({ inicio_padrao: e.target.value }).eq('id', r.id), 'Início padrão atualizado.')} aria-label={`Início padrão de ${r.nome}`} /></td>
+              <td style={{ minWidth: 190 }}>
+                <label className="row small" style={{ gap: 6, fontWeight: 600 }}>
+                  <input type="checkbox" style={{ width: 16, minHeight: 0 }} disabled={semFlex} checked={!!r.jornada_flexivel}
+                    onChange={(e) => exec(supabase.from('recursos').update({ jornada_flexivel: e.target.checked }).eq('id', r.id), e.target.checked ? `${r.nome} passa a informar a jornada de cada dia.` : 'Horário flexível desativado.')} aria-label={`Horário flexível de ${r.nome}`} />
+                  {r.jornada_flexivel ? 'Ativo' : 'Não'}
+                </label>
+                {r.jornada_flexivel && (
+                  <input className="small" style={{ marginTop: 6, maxWidth: 170, minHeight: 32, padding: '4px 8px' }} defaultValue={(r.inicios_flexiveis ?? []).map((x: string) => String(x).slice(0, 5)).join(', ')}
+                    aria-label="Horários de início permitidos" title="Horários em que a jornada pode começar, separados por vírgula"
+                    onBlur={(e) => {
+                      const hs = [...new Set(e.target.value.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean).map((x) => (/^\d{1,2}$/.test(x) ? `${x.padStart(2, '0')}:00` : x)))].sort()
+                      if (!hs.length || hs.some((x) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(x) || x < '05:00' || x > '12:00')) return avisar('erro', 'Use horários entre 05:00 e 12:00, separados por vírgula (ex.: 07:00, 08:00).')
+                      if (hs.join(',') !== (r.inicios_flexiveis ?? []).map((x: string) => String(x).slice(0, 5)).join(',')) exec(supabase.from('recursos').update({ inicios_flexiveis: hs }).eq('id', r.id), 'Horários de início atualizados.')
+                    }} />)}
+              </td>
+              <td className="small sem-quebra">{iniciosDe(r).map((i) => <div key={i}>{horario(i)}</div>)}</td>
               <td className="num">{ant ? reais(ant.valor) : <span className="muted">—</span>}</td>
-              <td className="num"><input key={nv?.valor ?? 'vazio'} defaultValue={nv ? String(nv.valor).replace('.', ',') : ''} placeholder="R$/h" inputMode="decimal" style={{ maxWidth: 110, textAlign: 'right' }}
+              <td className="num"><input key={nv?.valor ?? 'vazio'} defaultValue={textoValor(nv)} placeholder="R$/h" inputMode="decimal" style={{ maxWidth: 110, textAlign: 'right' }}
                 aria-label={`Custo H/H de ${r.nome} a partir de ${dataBR(D)}`} onBlur={(e) => gravar(r, e.target.value, e.target)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} /></td>
               <td className="num small">{ant && nv ? `${Number(nv.valor) >= Number(ant.valor) ? '+' : ''}${((Number(nv.valor) / Number(ant.valor) - 1) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%` : '—'}</td>
-              <td className="small">{custos.filter((c) => c.recurso_id === r.id).map((c) => `${reais(c.valor)} desde ${c.vigente_desde === '2000-01-01' ? 'o início' : dataBR(c.vigente_desde)}`).join(' · ')}</td></tr>)
-        })}</tbody></table>
-      <p className="muted small" style={{ margin: 0 }}>{faltam ? <><strong>{faltam}</strong> projetista(s) ativo(s) ainda sem custo a partir de {dataBR(D)}: sem ele, o custo da última vigência continua sendo usado.</> : 'Todos os projetistas ativos têm custo para a nova jornada.'} Digite o valor e saia do campo para gravar.</p>
+              <td className="small">{historico(custos, r.id)}</td>
+              <td><input type="checkbox" style={{ width: 16, minHeight: 0 }} checked={r.ativo} onChange={(e) => exec(supabase.from('recursos').update({ ativo: e.target.checked }).eq('id', r.id), 'Situação atualizada.')} aria-label={`${r.nome} ativo`} /></td>
+              <td><button className="btn sec pequeno" title="Registrar um custo com outra data de vigência" onClick={() => novoCusto(r)}>Outra data</button></td></tr>)
+        })}</tbody></table></div>
+      <p className="muted small" style={{ margin: 0 }}>{faltam ? <><strong>{faltam}</strong> projetista(s) ativo(s) ainda sem custo a partir de {dataBR(D)}: sem ele, o custo da última vigência continua sendo usado.</> : 'Todos os projetistas ativos têm custo para a nova jornada.'} Digite o valor e saia do campo para gravar. “Outra data” registra um custo com vigência diferente (ex.: reajuste futuro).</p>
+      <p className="muted small" style={{ margin: 0 }}><strong>Início padrão:</strong> hora em que a jornada começa (07:00 para a maioria; 08:00 para quem trabalha 08:00–17:30). Se houver lançamento no dia começando até o “início antecipado”, a jornada começa nele. <strong>Horário flexível:</strong> o projetista marca, ao registrar a atividade, em que horário começou a jornada daquele dia, e a hora extra é calculada a partir dele.</p>
+    </div>
+  )
+}
+
+/** Jornada anterior (44 h, até 15/12/2026): só consulta, para conferir o que valeu nos registros antigos. */
+function Jornada44({ recursos, custos, params }: { recursos: any[]; custos: any[]; params: any[] }) {
+  const p = params.find((x) => x.vigente_desde < NOVA_JORNADA_DESDE)
+  const j = jornadaDe(p, 600, 540)
+  const horario = (ini: string) => `seg–qui ${ini}–${somaHora(ini, j.sq)} · sex ${ini}–${somaHora(ini, j.sex)}`
+  const custoAte = (rid: number) => custos.filter((c) => c.recurso_id === rid && c.vigente_desde <= ULTIMO_DIA_44H)[0]
+  return (
+    <div className="card stack">
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <h2 style={{ margin: 0 }}>Jornada de 44 h semanais · até {dataBR(ULTIMO_DIA_44H)}</h2>
+        <span className="badge">somente consulta</span>
+      </div>
+      <p className="muted small" style={{ margin: 0 }}>Seg–qui 07:00–17:00 e sexta 07:00–16:00 (quem começa às 08:00: seg–qui 08:00–18:00 e sexta 08:00–17:00), com 1 h de almoço: 9 h × 4 + 8 h = 44 h (8,8 h por dia útil). Vale para todos os apontamentos até {dataBR(ULTIMO_DIA_44H)}, que mantêm os custos já registrados.</p>
+      <div className="rolagem"><table className="tabela"><thead><tr><th>Projetista</th><th>Horário até {dataBR(ULTIMO_DIA_44H)}</th><th className="num">Custo H/H vigente em {dataBR(ULTIMO_DIA_44H)}</th><th>Histórico de custos</th><th>Situação</th></tr></thead>
+        <tbody>{recursos.map((r) => (
+          <tr key={r.id}><td>{r.nome}</td>
+            <td className="small sem-quebra">{iniciosDe(r).map((i) => <div key={i}>{horario(i)}</div>)}</td>
+            <td className="num">{custoAte(r.id) ? reais(custoAte(r.id).valor) : <span className="badge vermelho">sem custo</span>}</td>
+            <td className="small">{historico(custos, r.id)}</td>
+            <td>{r.ativo ? <span className="badge verde">ativo</span> : <span className="badge">inativo</span>}</td></tr>))}</tbody></table></div>
     </div>
   )
 }

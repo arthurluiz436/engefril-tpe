@@ -49,6 +49,12 @@ const iso = (d?: string | null) => (d ? String(d).slice(0, 10) : null)
 const maior = (a: string, b?: string | null) => (b && b > a ? b : a)
 const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
 const SEM = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']
+/** Tarefa adiantada: o 1º apontamento veio antes do início planejado. Devolve os dias úteis de antecipação. */
+export function adiantamento(t: any, feriados: Set<string>): { desde: string; ate: string; dias: number } | null {
+  const ap = iso(t.primeiro_apontamento), ini = iso(t.data_inicio)
+  if (!ap || !ini || ap >= ini) return null
+  return { desde: ap, ate: ini, dias: Math.max(1, diasUteisEntre(ap, somaDias(ini, -1), feriados)) }
+}
 
 type Linha =
   | { tipo: 'pista'; y: number; h: number; pista: Pista }
@@ -259,6 +265,7 @@ export default function Gantt(p: GanttProps) {
           { rot: 'Horas', val: t.horas_totais != null ? hm(Number(t.horas_totais)) : '—', sub: t.qtd_apontamentos != null ? `${t.qtd_apontamentos} apontamento(s)` : undefined },
         ]}
         extra={<>
+          {adiantamento(t, feriados) && <div className="small" style={{ color: 'var(--verde)', fontWeight: 600 }}>▲ Adiantada: 1º apontamento em {dataBR(adiantamento(t, feriados)!.desde)}, {adiantamento(t, feriados)!.dias} dia(s) útil(eis) antes do início planejado ({dataBR(adiantamento(t, feriados)!.ate)})</div>}
           {pred && <div className="muted small">Predecessora: <strong>{pred.codigo}</strong>{pred.responsavel ? ` (${pred.responsavel})` : ''}</div>}
           {prazoOS && <div className="muted small">Prazo final da O.S. {osBR(t.os)}: <strong>{dataBR(prazoOS)}</strong>{prazo && prazo > prazoOS ? <span className="texto-atraso"> · a TPE termina depois</span> : null}</div>}
         </>} />)
@@ -276,6 +283,8 @@ export default function Gantt(p: GanttProps) {
     const real = iniReal && fimReal ? recorta(iniReal, prazo && fimReal > prazo ? prazo : fimReal) : null
     const realTarde = iniReal && fimReal && prazo && fimReal > prazo ? recorta(maior(somaDias(prazo, 1), iniReal), fimReal) : null
     const lacuna = atraso && prazo ? recorta(somaDias(prazo, 1), fimEfetivo) : null
+    const adi = adiantamento(t, feriados)
+    const trechoAdi = adi && fimReal ? recorta(adi.desde, fimReal < adi.ate ? fimReal : somaDias(adi.ate, -1)) : null
     const y = l.y
     return (
       <g key={`t${t.id}`} className={`g2-tarefa ${l.feita ? 'feita' : ''} ${podeArrastar(l) ? 'arrastavel' : ''} ${arr?.ativo && arr.id === t.id ? 'arrastando' : ''}`}
@@ -287,6 +296,8 @@ export default function Gantt(p: GanttProps) {
         {plan && <rect x={plan.x} y={y + 5} width={plan.w} height={8} rx={3} fill={clarear(cor, 0.72)} stroke={clarear(cor, 0.35)} strokeWidth={1} />}
         {real && <rect x={real.x} y={y + 15} width={real.w} height={8} rx={3} fill={l.feita ? clarear(cor, 0.25) : cor} />}
         {realTarde && <rect x={realTarde.x} y={y + 15} width={realTarde.w} height={8} rx={3} fill="url(#g2-hachura)" />}
+        {trechoAdi && <rect x={trechoAdi.x} y={y + 15} width={trechoAdi.w} height={8} rx={3} fill="url(#g2-adiantada)" stroke="var(--verde)" strokeWidth={1} />}
+        {adi && plan && <path d={`M${plan.x - 1},${y + 9} l-6,-4 v8 z`} fill="var(--verde)" />}
         {prazo && prazo >= ini && prazo <= fim && (
           <rect x={X(somaDias(prazo, 1)) - 5} y={y + 4} width={9} height={9} transform={`rotate(45 ${X(somaDias(prazo, 1))} ${y + 8.5})`}
             fill={atraso && !l.feita ? 'var(--vermelho)' : 'var(--grafite-900)'} />
@@ -304,6 +315,7 @@ export default function Gantt(p: GanttProps) {
         <span><i className="lg prazo" /> Prazo</span>
         <span><i className="lg real" /> Realizado</span>
         <span><i className="lg atraso" /> Após o prazo</span>
+        {pistas.some((pi) => [...pi.abertas, ...pi.concluidas].some((t) => adiantamento(t, feriados))) && <span><i className="lg adiantada" /> Adiantada (apontada antes do início planejado)</span>}
         <span><i className="lg sobrecarga" /> 2+ tarefas no mesmo dia</span>
         {mostrarSetas && <span><i className="lg seta" /> Predecessora <i className="lg seta-outro" /> passa para outro projetista</span>}
         {prazos.size > 0 && <span><i className="lg prazo-os" /> Prazo final da O.S.</span>}
@@ -330,10 +342,11 @@ export default function Gantt(p: GanttProps) {
                 const pi = l.pista
                 const atrasadas = pi.abertas.filter((t) => t.prazo && iso(t.prazo)! < hoje).length
                 const sobre = pi.sobre.size
+                const adiantadas = pi.abertas.filter((t) => adiantamento(t, feriados)).length
                 const cab = <>
                   <span className="g2-ponto" style={{ background: pi.cor }} />
                   <strong>{pi.nome}</strong>
-                  <span className="muted small">{pi.abertas.length} em aberto{atrasadas > 0 && <> · <span className="texto-atraso">{atrasadas} atras.</span></>}{sobre > 0 && <> · <span className="texto-atraso" title="Dias úteis com 2 ou mais tarefas planejadas ao mesmo tempo">{sobre} d sobrecarga</span></>}</span>
+                  <span className="muted small">{pi.abertas.length} em aberto{atrasadas > 0 && <> · <span className="texto-atraso">{atrasadas} atras.</span></>}{adiantadas > 0 && <> · <span style={{ color: 'var(--verde)', fontWeight: 600 }} title="Tarefas com apontamento antes do início planejado">{adiantadas} adiant.</span></>}{sobre > 0 && <> · <span className="texto-atraso" title="Dias úteis com 2 ou mais tarefas planejadas ao mesmo tempo">{sobre} d sobrecarga</span></>}</span>
                 </>
                 return (
                   <div key={`p${pi.id}`} className={`g2-rot-pista ${pi.id === destaque ? 'destaque' : ''}`} style={{ top: l.y, height: l.h, borderLeftColor: pi.cor, background: clarear(pi.cor, 0.9) }}>
@@ -354,6 +367,7 @@ export default function Gantt(p: GanttProps) {
                   <span className={`gantt-n ${atrasada ? 'atrasada' : ''} ${l.feita ? 'ok' : ''}`}>{l.rot}</span>
                   <span className="gantt-cod">{t.codigo}</span>
                   {t.os != null && <span className="g2-os" title={`O.S. ${osBR(t.os)}${t.cliente ? ` · ${t.cliente}` : ''}`}>OS {osBR(t.os)}</span>}
+                  {!l.feita && adiantamento(t, feriados) && <span className="g2-adiant" title={`Adiantada: apontamentos desde ${dataBR(adiantamento(t, feriados)!.desde)}, antes do início planejado (${dataBR(adiantamento(t, feriados)!.ate)})`}>▲ adiant.</span>}
                   {outro && <span className="g2-passa" style={{ borderColor: donoPred!.cor, color: donoPred!.cor }} title={`Depende de ${pred.codigo}, feita por ${donoPred!.nome}`}>←{String(pred.codigo).replace('TPE-', '')}</span>}
                 </div>)
             })}
@@ -366,6 +380,7 @@ export default function Gantt(p: GanttProps) {
                   <pattern key={`pf${pi.id}`} id={`g2-ferias-${pi.id}`} width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                     <rect width="10" height="10" fill={clarear(pi.cor, 0.9)} /><rect width="4" height="10" fill={clarear(pi.cor, 0.7)} />
                   </pattern>))}
+                <pattern id="g2-adiantada" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="3" height="6" fill="var(--verde)" /><rect x="3" width="3" height="6" fill="#7cc49b" /></pattern>
                 <pattern id="g2-hachura-leve" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="8" fill="rgba(180,35,24,.16)" /></pattern>
                 {cores.map((c) => <marker key={c} id={idCor(c)} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill={c} /></marker>)}
               </defs>
